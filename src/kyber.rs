@@ -47,6 +47,20 @@ pub fn install_dir(client: Option<&Path>) -> Option<PathBuf> {
             candidates.push(PathBuf::from(base).join("Kyber"));
         }
     }
+    if !cfg!(windows) {
+        // Where a from-source build of Kyber usually lands.
+        for dir in [
+            "/opt/kyber/bin",
+            "/usr/local/bin",
+            "/usr/bin",
+            "/Applications/Kyber.app/Contents/MacOS",
+        ] {
+            candidates.push(PathBuf::from(dir));
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            candidates.push(PathBuf::from(home).join(".local/bin"));
+        }
+    }
     candidates
         .into_iter()
         .find(|dir| dir.join(SERVER_BINARY).is_file())

@@ -93,6 +93,8 @@ mod tests {
     /// Round trip through the real OS credential store, under an id no saved
     /// host can have; the entry is removed again at the end.
     #[test]
+    // CI runners on macOS and Linux have no unlocked credential store.
+    #[cfg_attr(not(windows), ignore)]
     fn secrets_round_trip_through_the_credential_store() {
         let id = u64::MAX - 1;
         delete(id).unwrap();
@@ -106,6 +108,8 @@ mod tests {
     /// A secret stored under a (test-only) old service name moves to the
     /// new one on first read, and is gone from the old one afterwards.
     #[test]
+    // CI runners on macOS and Linux have no unlocked credential store.
+    #[cfg_attr(not(windows), ignore)]
     fn secrets_saved_under_the_old_name_are_moved_over() {
         let old = "godrays-test-old-service";
         let name = "migration-test";

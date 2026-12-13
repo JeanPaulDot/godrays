@@ -68,6 +68,33 @@ pub struct LabResult {
     /// The host display's size during the run, when known.
     #[serde(default)]
     pub screen_size: Option<[u32; 2]>,
+    /// The sharpness test's score, for a sharpness run.
+    #[serde(default)]
+    pub sharpness: Option<SharpnessStats>,
+}
+
+/// How close the streamed picture came to the original (see `sharpness.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SharpnessStats {
+    pub samples: usize,
+    /// PSNR in dB over the whole card, the still band and the moving band.
+    pub psnr: f32,
+    pub psnr_still: f32,
+    pub psnr_moving: f32,
+    /// Median mean squared error over the whole card.
+    pub mse: f32,
+}
+
+/// One set of picture settings for the sharpness test.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub label: String,
+    pub codec: Codec,
+    /// Mbit/s, 0 = Kyber's default (20).
+    pub bitrate_mbps: u32,
+    pub yuv444: bool,
+    /// FFmpeg encoder options for Kyber's `video_encoder_config`.
+    pub encoder_options: Vec<(String, String)>,
 }
 
 /// `Summary` without the live-only fields, for saving.
@@ -126,6 +153,12 @@ impl LabResult {
     }
 
     pub fn headline(&self) -> String {
+        if let (Some(s), true) = (&self.sharpness, self.played) {
+            return match &self.pipeline {
+                Some(p) => format!("{:.1} dB \u{b7} {:.1} ms pipeline", s.psnr, p.total),
+                None => format!("{:.1} dB", s.psnr),
+            };
+        }
         match (&self.pipeline, &self.screen, self.played) {
             (_, _, false) => "no picture".to_owned(),
             (Some(p), Some(s), _) => format!(
@@ -199,6 +232,7 @@ pub fn demo_results() -> Vec<LabResult> {
                 }),
                 at: at.saturating_sub(ago),
                 screen_size: Some([1920, 1080]),
+                sharpness: None,
             }
         };
     vec![
@@ -244,6 +278,9 @@ pub struct Shared {
     pub stage: Mutex<Stage>,
     /// The UI shows the beacon while this is set.
     pub beacon: AtomicBool,
+    /// The UI shows the sharpness test card while this is set, at the
+    /// top-left of the screen, this many pixels wide and high.
+    pub card: Mutex<Option<(usize, usize)>>,
     pub cancel: AtomicBool,
     /// Zero point of the beacon's clock.
     pub epoch: Instant,
@@ -260,6 +297,7 @@ impl Shared {
                 steps: 1,
             }),
             beacon: AtomicBool::new(false),
+            card: Mutex::new(None),
             cancel: AtomicBool::new(false),
             epoch: Instant::now(),
             hosting: Mutex::new(Hosting::default()),
@@ -289,6 +327,76 @@ pub enum Plan {
     FindFastest,
     /// Only the beacon: the user streams this screen with another app.
     OtherApp { seconds: u64 },
+    /// The sharpness test, once per picture setting, with `encoder`.
+    Sharpness {
+        encoder: Encoder,
+        pictures: Vec<Picture>,
+    },
+}
+
+/// The sharpness test's default comparison: Godrays 0.2.0's picture
+/// (H.264 at Kyber's 20 Mbit/s, 4:2:0) against `stream`'s.
+pub fn sharpness_pictures(stream: &StreamSettings) -> Vec<Picture> {
+    vec![
+        Picture {
+            label: "H.264 20 Mbit/s 4:2:0".into(),
+            codec: Codec::H264,
+            bitrate_mbps: 0,
+            yuv444: false,
+            encoder_options: Vec::new(),
+        },
+        Picture {
+            label: "Your settings".into(),
+            codec: stream.codec,
+            bitrate_mbps: stream.bitrate_mbps,
+            yuv444: stream.yuv444,
+            encoder_options: Vec::new(),
+        },
+    ]
+}
+
+/// Picture settings from the command line: entries separated by `;`, each
+/// `codec:mbps:420|444[:option=value,...]`. Bad entries are skipped.
+pub fn parse_pictures(list: &str) -> Vec<Picture> {
+    list.split(';')
+        .filter_map(|entry| {
+            let mut parts = entry.trim().splitn(4, ':');
+            let codec = match parts.next()? {
+                "h264" => Codec::H264,
+                "hevc" => Codec::Hevc,
+                "av1" => Codec::Av1,
+                _ => return None,
+            };
+            let bitrate_mbps = parts.next()?.parse().ok()?;
+            let yuv444 = parts.next()? == "444";
+            let encoder_options = parts
+                .next()
+                .unwrap_or("")
+                .split(',')
+                .filter_map(|pair| {
+                    let (name, value) = pair.split_once('=')?;
+                    Some((name.trim().to_owned(), value.trim().to_owned()))
+                })
+                .collect();
+            Some(Picture {
+                label: entry.trim().to_owned(),
+                codec,
+                bitrate_mbps,
+                yuv444,
+                encoder_options,
+            })
+        })
+        .collect()
+}
+
+/// What a test stream measures.
+enum Measure<'a> {
+    /// Kyber's own timestamps only.
+    Pipeline,
+    /// Timestamps and the on-screen beacon.
+    Beacon,
+    /// Timestamps and the sharpness test card.
+    Sharpness(&'a Picture),
 }
 
 pub struct Lab {
@@ -374,9 +482,44 @@ fn run_plan(
             });
             wake();
             let result = run_kyber(
-                &install, &client, *encoder, *codec, settings, 8, true, shared, wake,
+                &install,
+                &client,
+                *encoder,
+                *codec,
+                settings,
+                8,
+                Measure::Beacon,
+                shared,
+                wake,
             )?;
             Ok(vec![result])
+        }
+        Plan::Sharpness { encoder, pictures } => {
+            let (install, client) = need_kyber()?;
+            let mut results = Vec::new();
+            for (index, picture) in pictures.iter().enumerate() {
+                if shared.cancelled() {
+                    break;
+                }
+                shared.set(Stage::Running {
+                    what: format!("sharpness \u{b7} {}", picture.label),
+                    step: index + 1,
+                    steps: pictures.len(),
+                });
+                wake();
+                results.push(run_kyber(
+                    &install,
+                    &client,
+                    *encoder,
+                    picture.codec,
+                    settings,
+                    8,
+                    Measure::Sharpness(picture),
+                    shared,
+                    wake,
+                )?);
+            }
+            Ok(results)
         }
         Plan::FindFastest => {
             let (install, client) = need_kyber()?;
@@ -393,7 +536,15 @@ fn run_plan(
                 });
                 wake();
                 results.push(run_kyber(
-                    &install, &client, *encoder, *codec, settings, 5, false, shared, wake,
+                    &install,
+                    &client,
+                    *encoder,
+                    *codec,
+                    settings,
+                    5,
+                    Measure::Pipeline,
+                    shared,
+                    wake,
                 )?);
             }
             // Fastest working pair first.
@@ -427,6 +578,7 @@ fn run_plan(
                 screen: ScreenStats::from_samples(samples),
                 at: now(),
                 screen_size: display::current().map(|m| [m.width, m.height]),
+                sharpness: None,
             }])
         }
     }
@@ -506,6 +658,117 @@ impl Drop for KillOnDrop {
     }
 }
 
+/// Shows the test card on the left half of the screen and puts the client
+/// on the right half, borderless at the stream's size, so its left half
+/// shows the streamed card pixel for pixel. Returns the card and where the
+/// streamed card should appear on screen.
+fn show_card(
+    pid: u32,
+    shared: &Shared,
+    wake: &(dyn Fn() + Send + Sync),
+) -> Option<(crate::sharpness::Card, (usize, usize))> {
+    let screen = beacon::capture_screen()?;
+    let (w, h) = (screen.width, screen.height);
+    let card = crate::sharpness::Card::new(w / 2, h);
+    *shared.card.lock().unwrap() = Some((card.width, card.height));
+    wake();
+    let (x, y, cw, ch) =
+        crate::winutil::place_borderless(pid, (w / 2) as i32, 0, w as i32, h as i32)?;
+    if (cw, ch) != (w as i32, h as i32) || x < 0 || y < 0 {
+        return None;
+    }
+    Some((card, (x as usize, y as usize)))
+}
+
+/// Debug aid: saves the screenshot, and the card the stream showed, as PNGs.
+fn dump_sharpness(dir: &str, card: &crate::sharpness::Card, frame: &beacon::Frame, at: (usize, usize)) {
+    let rgba: Vec<u8> = frame
+        .bgra
+        .chunks_exact(4)
+        .flat_map(|p| [p[2], p[1], p[0], 255])
+        .collect();
+    let stamp = now();
+    let _ = image::save_buffer(
+        format!("{dir}/screen-{stamp}.png"),
+        &rgba,
+        frame.width as u32,
+        frame.height as u32,
+        image::ColorType::Rgba8,
+    );
+    if let Some(n) = crate::sharpness::read_counter(frame, card.width, at.0, at.1) {
+        let _ = image::save_buffer(
+            format!("{dir}/card-{stamp}-at-{}-{}.png", at.0, at.1),
+            &card.rgba(n),
+            card.width as u32,
+            card.height as u32,
+            image::ColorType::Rgba8,
+        );
+    }
+}
+
+/// Screenshots for `duration`, scoring the streamed card in each.
+fn sample_sharpness(
+    card: &crate::sharpness::Card,
+    at: (usize, usize),
+    duration: Duration,
+    shared: &Shared,
+) -> Option<SharpnessStats> {
+    use crate::sharpness::{locate, measure, psnr};
+    let until = Instant::now() + duration;
+    let mut found = None;
+    let mut samples = Vec::new();
+    while Instant::now() < until && !shared.cancelled() {
+        let Some(frame) = beacon::capture_screen() else {
+            std::thread::sleep(Duration::from_millis(60));
+            continue;
+        };
+        // The card itself must be drawn exactly (display scaling breaks it).
+        if found.is_none() {
+            if let Ok(dir) = std::env::var("GODRAYS_SHARPNESS_DUMP") {
+                if samples.is_empty() && Instant::now() + duration / 2 > until {
+                    dump_sharpness(&dir, card, &frame, at);
+                }
+            }
+            match measure(card, &frame, 0, 0, 4) {
+                Some(original) if original.total() < 1.0 => {
+                    found = locate(card, &frame, at.0, at.1, 3);
+                }
+                _ => {
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
+            }
+        }
+        if let Some((x, y)) = found {
+            if let Some(sample) = measure(card, &frame, x, y, 2) {
+                if samples.is_empty() {
+                    if let Ok(dir) = std::env::var("GODRAYS_SHARPNESS_DUMP") {
+                        dump_sharpness(&dir, card, &frame, (x, y));
+                    }
+                }
+                samples.push(sample);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    if samples.is_empty() {
+        return None;
+    }
+    let median = |pick: fn(&crate::sharpness::Sample) -> f64| {
+        let mut values: Vec<f64> = samples.iter().map(pick).collect();
+        values.sort_by(|a, b| a.total_cmp(b));
+        values[values.len() / 2]
+    };
+    let mse = median(|s| s.total());
+    Some(SharpnessStats {
+        samples: samples.len(),
+        psnr: psnr(mse) as f32,
+        psnr_still: psnr(median(|s| s.still)) as f32,
+        psnr_moving: psnr(median(|s| s.moving)) as f32,
+        mse: mse as f32,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_kyber(
     install: &Path,
@@ -514,11 +777,19 @@ fn run_kyber(
     codec: Codec,
     settings: &StreamSettings,
     seconds: u64,
-    with_beacon: bool,
+    measure: Measure,
     shared: &Shared,
     wake: &(dyn Fn() + Send + Sync),
 ) -> Result<LabResult, String> {
-    let label = format!("Kyber {} + {}", encoder.label(), codec.label());
+    let with_beacon = matches!(measure, Measure::Beacon);
+    let picture = match &measure {
+        Measure::Sharpness(picture) => Some(*picture),
+        _ => None,
+    };
+    let label = match picture {
+        Some(picture) => format!("Sharpness {}", picture.label),
+        None => format!("Kyber {} + {}", encoder.label(), codec.label()),
+    };
     let mut result = LabResult {
         label,
         encoder: Some(encoder),
@@ -528,6 +799,7 @@ fn run_kyber(
         screen: None,
         at: now(),
         screen_size: display::current().map(|m| [m.width, m.height]),
+        sharpness: None,
     };
     let port = free_port().ok_or("No free network port on this PC.")?;
     let dir = Config::dir().join("lab");
@@ -542,6 +814,9 @@ fn run_kyber(
         encoder,
         boost: base.boost,
         engine: base.engine,
+        encoder_options: picture
+            .map(|p| p.encoder_options.clone())
+            .unwrap_or_default(),
         ..Hosting::default()
     };
     // A throwaway sign-in: this server lives for a few seconds, on loopback.
@@ -577,6 +852,14 @@ fn run_kyber(
         display_count: 0,
         ..settings.clone()
     };
+    let lab_settings = match picture {
+        Some(p) => StreamSettings {
+            bitrate_mbps: p.bitrate_mbps,
+            yuv444: p.yuv444,
+            ..lab_settings
+        },
+        None => lab_settings,
+    };
     let mut log = LogTail::from_end(client_dir.join("kyclient.log"));
     let mut metrics = LogTail::from_end(client_dir.join("metrics.json"));
     let mut command = Command::new(client);
@@ -610,11 +893,15 @@ fn run_kyber(
     }
 
     let mut collector = Collector::new();
+    let mut card_at = None;
     if result.played {
         if with_beacon {
             crate::winutil::place_lab_window(pid);
             shared.beacon.store(true, Ordering::SeqCst);
             wake();
+        }
+        if picture.is_some() {
+            card_at = show_card(pid, shared, wake);
         }
         std::thread::sleep(WARM_UP);
         // Drop the warm-up frames, then measure.
@@ -624,11 +911,15 @@ fn run_kyber(
         collector = Collector::new();
         let samples = if with_beacon {
             sample_screen(Duration::from_secs(seconds), shared)
+        } else if let Some((card, at)) = &card_at {
+            result.sharpness = sample_sharpness(card, *at, Duration::from_secs(seconds), shared);
+            Vec::new()
         } else {
             std::thread::sleep(Duration::from_secs(seconds));
             Vec::new()
         };
         shared.beacon.store(false, Ordering::SeqCst);
+        *shared.card.lock().unwrap() = None;
         for line in metrics.poll() {
             collector.push_line(&line);
         }
@@ -677,6 +968,7 @@ mod tests {
             screen: Some(stats),
             at: 0,
             screen_size: None,
+            sharpness: None,
         };
         assert_eq!(result.headline(), "10 ms on screen (p90 30)");
         result.played = false;

@@ -22,6 +22,7 @@ mod metrics;
 mod net;
 mod pad;
 mod secrets;
+mod sharpness;
 mod ui;
 mod winproc;
 mod winutil;
@@ -39,7 +40,10 @@ Options:
   --connect <HOST>      Connect to a saved host (by name or address) at startup
   --host                Start hosting this PC at startup
   --setup               Install Kyber right away if it is missing
-  --lab <WHICH>         Run a latency test at startup: measure, fastest, other
+  --lab <WHICH>         Run a test at startup: measure, fastest, other, sharpness
+  --pictures <LIST>     Picture settings for --lab sharpness, separated by ';':
+                        codec:mbps:420|444[:option=value,...]
+                        for example h264:0:420;hevc:80:444:quality=quality
   --exit-after-lab      Print the test results and close when it is done
   --fullscreen          Start Godrays fullscreen
   --demo                Show sample hosts; never reads or writes saved settings
@@ -64,6 +68,7 @@ fn main() -> eframe::Result {
         host: false,
         lab: None,
         exit_after_lab: false,
+        pictures: None,
     };
     let mut fullscreen = false;
     let mut argv = std::env::args().skip(1);
@@ -80,6 +85,7 @@ fn main() -> eframe::Result {
             "--host" => args.host = true,
             "--lab" => args.lab = argv.next(),
             "--exit-after-lab" => args.exit_after_lab = true,
+            "--pictures" => args.pictures = argv.next(),
             // Internal: the elevated half of the Kyber setup. Never shows a window.
             "--admin-install" => {
                 let code = match argv.next() {

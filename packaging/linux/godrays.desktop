@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Godrays
+Comment=Low-latency game streaming on Kyber
+Exec=godrays
+Icon=godrays
+Terminal=false
+Categories=Game;Network;

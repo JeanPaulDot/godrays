@@ -22,6 +22,68 @@ pub(super) enum Purpose {
 
 const OTHER_APP_SECONDS: u64 = 20;
 
+/// The sharpness test card, in its own window at the top-left of the
+/// screen, a new frame (and so a new scroll position) on every refresh.
+fn show_card(ctx: &egui::Context, width: usize, height: usize) {
+    use crate::sharpness::Card;
+    use std::sync::Arc;
+
+    #[derive(Clone)]
+    struct State {
+        card: Arc<Card>,
+        texture: egui::TextureHandle,
+        frame: u16,
+    }
+    let id = egui::Id::new("sharpness-card");
+    let image = |card: &Card, n: u16| {
+        egui::ColorImage::from_rgba_unmultiplied([card.width, card.height], &card.rgba(n))
+    };
+    let mut state = match ctx.data(|d| d.get_temp::<State>(id)) {
+        Some(state) if state.card.width == width && state.card.height == height => state,
+        _ => {
+            let card = Arc::new(Card::new(width, height));
+            let texture =
+                ctx.load_texture("sharpness-card", image(&card, 0), egui::TextureOptions::NEAREST);
+            State {
+                card,
+                texture,
+                frame: 0,
+            }
+        }
+    };
+    state.frame = state.frame.wrapping_add(1);
+    state
+        .texture
+        .set(image(&state.card, state.frame), egui::TextureOptions::NEAREST);
+    let ppp = ctx.pixels_per_point();
+    let size = vec2(width as f32 / ppp, height as f32 / ppp);
+    let builder = egui::ViewportBuilder::default()
+        .with_title("Godrays sharpness card")
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_taskbar(false)
+        .with_always_on_top()
+        .with_active(false)
+        .with_mouse_passthrough(true)
+        .with_inner_size(size)
+        .with_position(egui::pos2(0.0, 0.0));
+    let texture = state.texture.id();
+    ctx.show_viewport_immediate(
+        egui::ViewportId::from_hash_of("sharpness-card"),
+        builder,
+        |ctx, _class| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new())
+                .show(ctx, |ui| {
+                    let rect = Rect::from_min_size(Pos2::ZERO, size);
+                    let uv = Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0));
+                    ui.painter().image(texture, rect, uv, Color32::WHITE);
+                });
+        },
+    );
+    ctx.data_mut(|d| d.insert_temp(id, state));
+}
+
 /// "just now", "12 min ago", "3 h ago", "2 days ago".
 fn ago(unix: u64) -> String {
     let now = std::time::SystemTime::now()
@@ -110,6 +172,12 @@ impl App {
                                 p.encode, p.network, p.decode, p.render, p.total, p.total_p10, p.total_p90, p.fps
                             );
                         }
+                        if let Some(s) = &result.sharpness {
+                            println!(
+                                "    sharpness: {:.2} dB (still {:.2}, moving {:.2}), error {:.2}, {} screenshots",
+                                s.psnr, s.psnr_still, s.psnr_moving, s.mse, s.samples
+                            );
+                        }
                         if let Some(s) = &result.screen {
                             println!(
                                 "    on screen: median {:.0} ms (p10 {:.0}, p90 {:.0}) over {} screenshots",
@@ -195,7 +263,11 @@ impl App {
                 });
             });
 
-        if shared.beacon.load(Ordering::SeqCst) {
+        let card = *shared.card.lock().unwrap();
+        if let Some((width, height)) = card {
+            show_card(ctx, width, height);
+            ctx.request_repaint();
+        } else if shared.beacon.load(Ordering::SeqCst) {
             let builder = egui::ViewportBuilder::default()
                 .with_title("Godrays latency beacon")
                 .with_decorations(false)

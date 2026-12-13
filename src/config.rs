@@ -340,6 +340,10 @@ pub struct Hosting {
     /// this is applied by running the display at no more than this rate
     /// while hosting.
     pub max_fps: u32,
+    /// Extra encoder options for Kyber's `video_encoder_config` (FFmpeg
+    /// option name, value). Set by the sharpness test, not saved.
+    #[serde(skip)]
+    pub encoder_options: Vec<(String, String)>,
 }
 
 /// Frame-rate caps offered for hosting; 0 is the display's highest rate.
@@ -370,6 +374,7 @@ impl Default for Hosting {
             boost: true,
             engine: Engine::Default,
             max_fps: 60,
+            encoder_options: Vec::new(),
         }
     }
 }

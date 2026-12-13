@@ -1,0 +1,129 @@
+name: Build
+
+# Every push and pull request is built and tested on Windows, macOS and
+# Linux. A tag like v0.3.0 also packages each build and attaches it to the
+# GitHub release of that tag (created if it does not exist yet).
+
+on:
+  push:
+    branches: [main, "**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: godrays-windows-x64.zip
+          - name: macOS Apple silicon
+            os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: godrays-macos-arm64.zip
+          - name: macOS Intel
+            os: macos-latest
+            target: x86_64-apple-darwin
+            artifact: godrays-macos-x64.zip
+          - name: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            artifact: godrays-linux-x64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libssl-dev libudev-dev libxkbcommon-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev \
+            libdbus-1-dev
+
+      - name: Test
+        # Cross-built Intel macOS binaries cannot run their tests on Apple silicon.
+        if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        run: |
+          cargo build --examples --target ${{ matrix.target }}
+          fake="target/${{ matrix.target }}/debug/examples/fake_kyclient"
+          [ -f "$fake.exe" ] && fake="$fake.exe"
+          FAKE_KYCLIENT="$PWD/$fake" cargo test --target ${{ matrix.target }}
+
+      - name: Clippy
+        run: cargo clippy --release --target ${{ matrix.target }} -- -D clippy::correctness
+
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/godrays.exe dist/godrays.exe
+          Copy-Item README.md, LICENSE dist/
+          Compress-Archive -Path dist/* -DestinationPath ${{ matrix.artifact }}
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app=dist/Godrays.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" icon.iconset
+          cp target/${{ matrix.target }}/release/godrays "$app/Contents/MacOS/godrays"
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+          for size in 16 32 64 128 256 512; do
+            sips -z $size $size assets/godrays.png --out icon.iconset/icon_${size}x${size}.png >/dev/null
+            sips -z $((size*2)) $((size*2)) assets/godrays.png --out icon.iconset/icon_${size}x${size}@2x.png >/dev/null
+          done
+          iconutil -c icns icon.iconset -o "$app/Contents/Resources/godrays.icns"
+          # Ad-hoc signature: required to run on Apple silicon at all.
+          codesign --force --deep --sign - "$app"
+          cp README.md LICENSE dist/
+          (cd dist && ditto -c -k --keepParent Godrays.app ../${{ matrix.artifact }} && zip -q ../${{ matrix.artifact }} README.md LICENSE)
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/godrays
+          cp target/${{ matrix.target }}/release/godrays dist/godrays/
+          cp assets/godrays.png packaging/linux/godrays.desktop packaging/linux/install.sh README.md LICENSE dist/godrays/
+          chmod +x dist/godrays/godrays dist/godrays/install.sh
+          tar -C dist -czf ${{ matrix.artifact }} godrays
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" >/dev/null 2>&1 || \
+            gh release create "${{ github.ref_name }}" --title "Godrays ${{ github.ref_name }}" --notes "Release notes follow." || true
+          gh release upload "${{ github.ref_name }}" ${{ matrix.artifact }} --clobber

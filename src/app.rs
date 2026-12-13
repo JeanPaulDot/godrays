@@ -63,6 +63,8 @@ const SETTINGS_LATENCY: usize = 4;
 pub struct StartupArgs {
     /// Name or address of a saved host to connect to right away.
     pub connect: Option<String>,
+    /// Picture settings for `--lab sharpness` (see `lab::parse_pictures`).
+    pub pictures: Option<String>,
     /// Render one frame of `screen` to this PNG and exit (used for UI checks).
     pub screenshot: Option<PathBuf>,
     pub screen: Option<String>,
@@ -395,6 +397,14 @@ impl App {
             let plan = match which {
                 "fastest" => crate::lab::Plan::FindFastest,
                 "other" => crate::lab::Plan::OtherApp { seconds: 20 },
+                "sharpness" => {
+                    let encoder = app.config.hosting.encoder_or_default();
+                    let pictures = match args.pictures.as_deref() {
+                        Some(list) => crate::lab::parse_pictures(list),
+                        None => crate::lab::sharpness_pictures(&app.config.stream),
+                    };
+                    crate::lab::Plan::Sharpness { encoder, pictures }
+                }
                 _ => crate::lab::Plan::Kyber {
                     encoder: app.config.hosting.encoder_or_default(),
                     codec: app

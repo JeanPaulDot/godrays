@@ -12,15 +12,19 @@
 mod imp {
     use std::time::{Duration, Instant};
 
-    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
     };
     use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
-        IsWindowVisible, SetForegroundWindow, SetWindowPos, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN,
-        SWP_SHOWWINDOW,
+        EnumWindows, GetClientRect, GetForegroundWindow, GetSystemMetrics, GetWindowLongW,
+        GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, SetWindowLongW,
+        SetWindowPos, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN,
+        SWP_FRAMECHANGED, SWP_SHOWWINDOW, WS_BORDER, WS_CAPTION, WS_DLGFRAME, WS_EX_CLIENTEDGE,
+        WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+        WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
     };
 
     /// How long the client window must have been visible before the shortcut
@@ -97,6 +101,39 @@ mod imp {
             std::thread::sleep(Duration::from_millis(100));
         }
         false
+    }
+
+    /// Makes a process's window borderless and puts its picture area at
+    /// (`x`, `y`), `w` x `h` pixels, on top (it may reach past the screen's
+    /// edge). Returns where the picture area really is: x, y, width, height.
+    pub fn place_borderless(pid: u32, x: i32, y: i32, w: i32, h: i32) -> Option<(i32, i32, i32, i32)> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let hwnd = loop {
+            if let Some(hwnd) = visible_window_of(pid) {
+                break hwnd;
+            }
+            if Instant::now() > deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        // SAFETY: plain Win32 calls on a window we just enumerated; the
+        // rectangle and point are local values.
+        unsafe {
+            let frame = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_BORDER | WS_DLGFRAME;
+            let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+            SetWindowLongW(hwnd, GWL_STYLE, ((style & !frame) | WS_POPUP) as i32);
+            let edges = WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE;
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            SetWindowLongW(hwnd, GWL_EXSTYLE, (ex & !edges) as i32);
+            SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+            std::thread::sleep(Duration::from_millis(400));
+            let mut rect: RECT = std::mem::zeroed();
+            GetClientRect(hwnd, &mut rect);
+            let mut origin = POINT { x: 0, y: 0 };
+            ClientToScreen(hwnd, &mut origin);
+            Some((origin.x, origin.y, rect.right - rect.left, rect.bottom - rect.top))
+        }
     }
 
     fn key(scancode: u16, up: bool) -> INPUT {
@@ -213,6 +250,16 @@ mod imp {
         false
     }
 
+    pub fn place_borderless(
+        _pid: u32,
+        _x: i32,
+        _y: i32,
+        _w: i32,
+        _h: i32,
+    ) -> Option<(i32, i32, i32, i32)> {
+        None
+    }
+
     pub fn focus_window_of(_pid: u32) {}
 
     #[derive(Default)]
@@ -225,4 +272,4 @@ mod imp {
     }
 }
 
-pub use imp::{focus_window_of, place_lab_window, FullscreenRequest, QuitCombo};
+pub use imp::{focus_window_of, place_borderless, place_lab_window, FullscreenRequest, QuitCombo};

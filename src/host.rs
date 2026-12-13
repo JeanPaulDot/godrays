@@ -91,6 +91,16 @@ pub fn build_server_config(
             toml::Value::String(hosting.encoder.flag().to_owned()),
         );
     }
+    if !hosting.encoder_options.is_empty() {
+        let options = table(table(&mut root, "kyavserver"), "video_encoder_config");
+        for (name, value) in &hosting.encoder_options {
+            let value = match value.parse::<i64>() {
+                Ok(number) => toml::Value::Integer(number),
+                Err(_) => toml::Value::String(value.clone()),
+            };
+            options.insert(name.clone(), value);
+        }
+    }
     toml::to_string(&root).map_err(|e| e.to_string())
 }
 
