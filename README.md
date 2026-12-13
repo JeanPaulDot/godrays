@@ -160,15 +160,17 @@ Every stream setting maps to a `kyclient` flag; only values that differ from kyc
 
 ## The look
 
-The interface borrows its visual language from print: a near-black canvas, lavender and lime, halftone dot gradients, pixel-art marks, a tight bold grotesk with one blackletter word for emphasis, and small monospace capitals for labels.
+Sober and near-monochrome: a near-black canvas, off-white type, a few greys and one accent, lime, kept for what is live or selected. The character comes from light and dithering, drawn on the GPU: every effect sits on one grid of small square pixels, switched on and off by an 8 × 8 ordered (Bayer) dither. Type is a tight bold grotesk, headlines in soft grey with their key word in off-white, and small monospace capitals for labels.
 
-- **The backdrop** is a fragment shader (`src/fx.rs`): volumetric light shafts falling from above the window, sampled on a coarse grid and reduced to four colours with an ordered Bayer dither, each cell drawn as a dot. The light leans towards whatever is selected.
-- **Cards** are flat and quiet, with white pixel-art icons. The selected card turns lavender, pops forward with a slight overshoot and gets a lime offset shadow.
+- **The backdrop** is a fragment shader (`src/fx.rs`): light shafts falling from above the window, reduced to three greys by the dither (the darkest with a hint of violet), with the odd accent pixel drifting down through the light. The light leans towards whatever is selected, and stays calm behind text.
+- **Screens dissolve in**: for a quarter of a second the backdrop is drawn over the new screen and falls away cell by cell, in Bayer order.
+- **Selection** inverts small things (keys, buttons, the settings sections) to off-white, and outlines cards in off-white with a dithered glow around them, where a slow arc of accent light travels. Card interiors stay flat, with white pixel-art icons.
+- **Progress** is dithered too: download bars fill as a gradient that breaks up at its leading edge, waits (installing, checking a code, the stream toolbar's first measurement) show a sweeping band, and the code-entry caret breathes in and out pixel by pixel.
 - **The icon** is a white pixel G on a black octagon, drawn on a 16 × 16 grid in code (`src/ui.rs`); `godrays --export-icon assets/godrays.ico` rewrites the multi-size icon that `build.rs` embeds in the .exe.
-- **The website** ([docs/index.html](docs/index.html), served by GitHub Pages) runs the same light-shaft shader in WebGL2. Its light follows the hovered button or card, as the launcher's follows the selection, and wanders when nothing moves.
-- **The launcher draws at most 60 frames a second** (it is a menu: the GPU belongs to games and the stream), except during a latency test, whose on-screen clock must change at every refresh.
-- **Fonts** come from Windows (Arial, Arial Black, Old English Text, Cascadia Mono); none are bundled. Anything missing falls back to egui's built-in fonts.
-- All motion stops while a stream runs or Godrays is in the background, so it costs nothing when it would only get in the way. Without OpenGL 3.1 the backdrop falls back to a still version.
+- **The website** ([docs/index.html](docs/index.html), served by GitHub Pages) runs the same shader in WebGL2, glow included. Its light follows the hovered button or card, as the launcher's follows the selection, and wanders when nothing moves.
+- **The launcher draws at most 60 frames a second** (it is a menu: the GPU belongs to games and the stream), except during a latency test, whose on-screen clock must change at every refresh. The effects cost one full-screen pass plus a few small quads.
+- **Fonts** come from Windows (Arial, Arial Black, Cascadia Mono); none are bundled. Anything missing falls back to egui's built-in fonts.
+- All motion stops while a stream runs or Godrays is in the background, so it costs nothing when it would only get in the way. Without OpenGL 3.1 every effect falls back to plain drawing.
 
 ## Where things are stored
 

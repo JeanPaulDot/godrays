@@ -1,11 +1,14 @@
-//! The Godrays look: near-black canvas, lavender and lime, halftone dots,
-//! pixel-art marks, a tight bold grotesk with one blackletter word for
-//! emphasis, and small monospace capitals for labels.
+//! The Godrays look: quiet and near-monochrome. A near-black canvas,
+//! off-white type, a few greys and one accent (lime) kept for what is live
+//! or selected. The richness lives in the light: a GPU-drawn field of
+//! square pixels, ordered-dithered (see [`crate::fx`]), that follows the
+//! selection, glows around the focused card and dissolves screens in.
+//! Type is a tight bold grotesk with small monospace capitals for labels.
 //!
 //! Everything is sized to be readable from a couch and usable with a pad,
-//! a keyboard or a mouse. Motion (the light shafts, card pops, the sun's
-//! rays) runs only while the launcher is in front and no stream is running;
-//! see [`set_motion`].
+//! a keyboard or a mouse. Motion (the light, the glow, the dissolves) runs
+//! only while the launcher is in front and no stream is running; see
+//! [`set_motion`].
 
 use std::sync::Arc;
 
@@ -16,39 +19,46 @@ use eframe::egui::{
 };
 
 use crate::fx::{self, Effect};
-#[allow(unused_imports)]
-use crate::fx as _;
 use crate::pad::Nav;
 
 // ------------------------------------------------------------------ colours
 
-pub const VOID: Color32 = Color32::from_rgb(0x06, 0x04, 0x09);
-pub const PANEL: Color32 = Color32::from_rgb(0x10, 0x0C, 0x18);
-pub const PANEL_HI: Color32 = Color32::from_rgb(0x1C, 0x15, 0x2A);
-pub const LINE: Color32 = Color32::from_rgb(0x2E, 0x24, 0x44);
-pub const TEXT: Color32 = Color32::from_rgb(0xF6, 0xF3, 0xFC);
-pub const DIM: Color32 = Color32::from_rgb(0x96, 0x8C, 0xB2);
-pub const LAVENDER: Color32 = Color32::from_rgb(0xB7, 0x94, 0xFF);
-pub const PURPLE: Color32 = Color32::from_rgb(0x7B, 0x45, 0xF5);
-pub const PURPLE_DEEP: Color32 = Color32::from_rgb(0x2B, 0x12, 0x5E);
+pub const VOID: Color32 = Color32::from_rgb(0x08, 0x08, 0x0A);
+pub const PANEL: Color32 = Color32::from_rgb(0x0F, 0x0F, 0x12);
+pub const PANEL_HI: Color32 = Color32::from_rgb(0x1A, 0x1A, 0x1E);
+pub const LINE: Color32 = Color32::from_rgb(0x2C, 0x2C, 0x31);
+pub const TEXT: Color32 = Color32::from_rgb(0xF0, 0xEF, 0xEA);
+/// Secondary type: the quiet half of a headline.
+pub const SOFT: Color32 = Color32::from_rgb(0x9E, 0x9D, 0x98);
+pub const DIM: Color32 = Color32::from_rgb(0x86, 0x85, 0x81);
+/// Index numbers and other marks that should barely show.
+pub const MUTE: Color32 = Color32::from_rgb(0x4C, 0x4C, 0x51);
+/// The one accent.
 pub const LIME: Color32 = Color32::from_rgb(0xC8, 0xFF, 0x3D);
-pub const WARN: Color32 = Color32::from_rgb(0xFF, 0xC4, 0x3D);
-pub const ERR: Color32 = Color32::from_rgb(0xFF, 0x4F, 0x6D);
-/// Text drawn on top of a lavender or lime surface.
-pub const INK: Color32 = Color32::from_rgb(0x0B, 0x06, 0x14);
+pub const WARN: Color32 = Color32::from_rgb(0xF2, 0xC1, 0x4E);
+pub const ERR: Color32 = Color32::from_rgb(0xFF, 0x5C, 0x5C);
+/// Text drawn on top of a light (inverted) surface.
+pub const INK: Color32 = Color32::from_rgb(0x0A, 0x0A, 0x0B);
+
+// The greys of the backdrop's light, darkest first. The darkest carries a
+// hint of violet, the brand's old colour, as a memory.
+const RAY_1: Color32 = Color32::from_rgb(0x17, 0x14, 0x1D);
+const RAY_2: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3F);
+const RAY_3: Color32 = Color32::from_rgb(0x9C, 0x9C, 0x98);
 
 // Names the screens use.
-pub const BG: Color32 = VOID;
-pub const ACCENT: Color32 = LAVENDER;
-pub const ACCENT2: Color32 = LIME;
+/// Selection: an inversion to off-white.
+pub const ACCENT: Color32 = TEXT;
 pub const ACCENT3: Color32 = LIME;
 pub const OK: Color32 = LIME;
+
+/// Corner radius of cards, rows and keys: small and precise.
+const RADIUS: f32 = 4.0;
 
 // -------------------------------------------------------------------- fonts
 
 const BOLD: &str = "bold";
 const BLACK: &str = "black";
-const GOTHIC: &str = "gothic";
 
 /// Body text: the grotesk.
 pub fn font(size: f32) -> FontId {
@@ -67,11 +77,6 @@ pub fn bold(size: f32) -> FontId {
 /// The heaviest weight, for the wordmark and the big card titles.
 pub fn black(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(BLACK.into()))
-}
-
-/// The blackletter accent, used for one word at a time.
-pub fn gothic(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(GOTHIC.into()))
 }
 
 /// Loads the fonts from the system (Windows ships all of them; they are not
@@ -105,7 +110,6 @@ fn install_fonts(ctx: &egui::Context) {
     let regular = load("godrays-regular", &["arial.ttf", "segoeui.ttf"]);
     let bold_face = load("godrays-bold", &["arialbd.ttf", "segoeuib.ttf"]);
     let black_face = load("godrays-black", &["ariblk.ttf", "seguibl.ttf"]);
-    let gothic_face = load("godrays-gothic", &["OLDENGL.TTF", "georgiab.ttf"]);
     let mono_face = load("godrays-mono", &["CascadiaMono.ttf", "consola.ttf"]);
 
     let chain = |first: &[&Option<String>], tail: &[String]| -> Vec<String> {
@@ -129,10 +133,6 @@ fn install_fonts(ctx: &egui::Context) {
         FontFamily::Name(BLACK.into()),
         chain(&[&black_face, &bold_face], &defaults),
     );
-    fonts.families.insert(
-        FontFamily::Name(GOTHIC.into()),
-        chain(&[&gothic_face, &bold_face], &defaults),
-    );
     ctx.set_fonts(fonts);
 }
 
@@ -143,14 +143,14 @@ pub fn apply_theme(ctx: &egui::Context) {
     visuals.window_fill = PANEL;
     visuals.extreme_bg_color = VOID;
     visuals.override_text_color = Some(TEXT);
-    visuals.selection.bg_fill = PURPLE.gamma_multiply(0.6);
+    visuals.selection.bg_fill = TEXT.gamma_multiply(0.25);
     visuals.selection.stroke = Stroke::new(1.0, LIME);
     visuals.text_cursor.stroke = Stroke::new(2.0, LIME);
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
     visuals.widgets.inactive.bg_fill = VOID;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, LAVENDER);
-    visuals.widgets.active.bg_stroke = Stroke::new(1.5, LIME);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, DIM);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.5, TEXT);
     ctx.set_visuals(visuals);
     ctx.style_mut(|style| {
         style.spacing.item_spacing = vec2(10.0, 10.0);
@@ -226,8 +226,42 @@ fn set_focus(ctx: &egui::Context, point: Pos2) {
     ctx.data_mut(|data| data.insert_temp(Id::new("focus-point"), point));
 }
 
-/// The backdrop: light shafts from above, dithered into dots on the GPU.
-/// The light drifts towards whatever is selected.
+/// Asks the backdrop to keep calm behind `rect` (text drawn straight on
+/// it). Takes effect from the next frame.
+pub fn quiet(ctx: &egui::Context, rect: Rect) {
+    if !rect.is_positive() {
+        return;
+    }
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<Vec<Rect>>(Id::new("quiet-next"))
+            .push(rect);
+    });
+}
+
+/// Merges rectangles until at most `max` are left, always joining the pair
+/// whose union adds the least area.
+fn merge_rects(mut rects: Vec<Rect>, max: usize) -> Vec<Rect> {
+    while rects.len() > max {
+        let mut best = (0, 1, f32::INFINITY);
+        for i in 0..rects.len() {
+            for j in i + 1..rects.len() {
+                let union = rects[i].union(rects[j]);
+                let cost = union.area() - rects[i].area() - rects[j].area();
+                if cost < best.2 {
+                    best = (i, j, cost);
+                }
+            }
+        }
+        let (i, j, _) = best;
+        let other = rects.swap_remove(j);
+        rects[i] = rects[i].union(other);
+    }
+    rects
+}
+
+/// The backdrop: light shafts from above, dithered into a field of square
+/// pixels on the GPU. The light drifts towards whatever is selected and
+/// stays calm behind text (see [`quiet`]).
 pub fn background(ctx: &egui::Context, strength: f32) {
     let screen = ctx.screen_rect();
     let painter = ctx.layer_painter(LayerId::background());
@@ -259,12 +293,14 @@ pub fn background(ctx: &egui::Context, strength: f32) {
     } else {
         strength
     };
-    let effect = Effect::rays(
-        clock(ctx),
-        light,
-        strength,
-        [VOID, PURPLE_DEEP, LAVENDER, LIME],
-    );
+    // What asked for calm last frame; collected again during this one.
+    let calm = ctx.data_mut(|data| {
+        std::mem::take(data.get_temp_mut_or_default::<Vec<Rect>>(Id::new("quiet-next")))
+    });
+    let calm = merge_rects(calm, fx::QUIET_MAX);
+    let effect = Effect::rays(clock(ctx), light, strength, [VOID, RAY_1, RAY_2, RAY_3], LIME)
+        .with_quiet(screen.min, &calm);
+    ctx.data_mut(|data| data.insert_temp(Id::new("backdrop"), effect));
     if !fx::paint(&painter, screen, effect) {
         // No shader: a still, softer version made of plain circles.
         painter.rect_filled(screen, 0.0, VOID);
@@ -277,20 +313,34 @@ pub fn background(ctx: &egui::Context, strength: f32) {
             painter.circle_filled(
                 source,
                 screen.height() * 0.9 * falloff,
-                PURPLE.gamma_multiply(0.018),
+                RAY_2.gamma_multiply(0.03),
             );
         }
     }
 }
 
-/// Fades and slides a screen in. `age` is seconds since it was opened.
+/// How long a screen takes to dissolve in, in seconds.
+const DISSOLVE: f32 = 0.25;
+
+/// Brings a screen in. `age` is seconds since it was opened. With the
+/// shader, the backdrop is drawn over the new screen and dissolves away
+/// cell by cell in Bayer order; without it, the screen fades in.
 pub fn enter(ui: &mut Ui, age: f32) {
-    if !motion(ui.ctx()) {
+    let ctx = ui.ctx().clone();
+    if !motion(&ctx) || age >= DISSOLVE {
         return;
     }
-    let t = ease_out((age / 0.28).clamp(0.0, 1.0));
-    ui.set_opacity(t);
-    ui.add_space((1.0 - t) * 22.0);
+    let backdrop = ctx.data(|data| data.get_temp::<Effect>(Id::new("backdrop")));
+    if let (Some(backdrop), true) = (backdrop, fx::available()) {
+        let painter = ctx
+            .layer_painter(LayerId::new(Order::Middle, Id::new("dissolve")))
+            .with_clip_rect(ui.max_rect());
+        let progress = ease_out(age / DISSOLVE);
+        fx::paint(&painter, ctx.screen_rect(), backdrop.dissolving(progress));
+    } else {
+        ui.set_opacity(ease_out(age / DISSOLVE));
+    }
+    ctx.request_repaint();
 }
 
 // --------------------------------------------------------------- typography
@@ -305,25 +355,26 @@ fn format(font_id: FontId, colour: Color32, spacing: f32) -> TextFormat {
     }
 }
 
-/// A big statement line. Words between asterisks are set in the
-/// blackletter accent: `"Let there be *light*."`.
+/// A big statement line in the bold grotesk. Words between asterisks
+/// carry the emphasis, in `accent`, the rest is set in `colour`:
+/// `"Let there be *light*."`.
 pub fn headline_job(text: &str, size: f32, colour: Color32, accent: Color32) -> LayoutJob {
     let mut job = LayoutJob::default();
     for (index, part) in text.split('*').enumerate() {
         if part.is_empty() {
             continue;
         }
-        if index % 2 == 1 {
-            job.append(part, 0.0, format(gothic(size * 1.08), accent, 0.0));
-        } else {
-            job.append(part, 0.0, format(bold(size), colour, -size * 0.045));
-        }
+        let colour = if index % 2 == 1 { accent } else { colour };
+        job.append(part, 0.0, format(bold(size), colour, -size * 0.04));
     }
     job
 }
 
+/// A headline on the backdrop: soft grey, its emphasis in off-white.
 pub fn headline(ui: &mut Ui, text: &str, size: f32) -> Response {
-    ui.label(headline_job(text, size, TEXT, LIME))
+    let response = ui.label(headline_job(text, size, SOFT, TEXT));
+    quiet(ui.ctx(), response.rect);
+    response
 }
 
 /// Small monospace capitals, for labels and status lines.
@@ -338,7 +389,9 @@ pub fn caps_job(text: &str, size: f32, colour: Color32) -> LayoutJob {
 }
 
 pub fn caps(ui: &mut Ui, text: &str, colour: Color32) -> Response {
-    ui.label(caps_job(text, 12.5, colour))
+    let response = ui.label(caps_job(text, 12.5, colour));
+    quiet(ui.ctx(), response.rect);
+    response
 }
 
 /// The wordmark: tight, heavy capitals.
@@ -694,18 +747,9 @@ impl Hint {
     }
 }
 
-fn pad_colour(glyph: &str) -> Color32 {
-    match glyph {
-        "A" => LIME,
-        "B" => ERR,
-        "X" => LAVENDER,
-        "Y" => WARN,
-        _ => PANEL_HI,
-    }
-}
 
 /// Draws the legend, using pad glyphs when a controller is connected and
-/// key names otherwise.
+/// key names otherwise. The confirm button (A) is the one light glyph.
 pub fn hints(ui: &mut Ui, hints: &[Hint], use_pad: bool) {
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
@@ -719,13 +763,13 @@ pub fn hints(ui: &mut Ui, hints: &[Hint], use_pad: bool) {
             let round = use_pad && glyph.len() == 1;
             let width = if round { 24.0 } else { galley.size().x + 14.0 };
             let (rect, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
-            let fill = if use_pad { pad_colour(glyph) } else { PANEL_HI };
-            let ink = if use_pad && round { INK } else { TEXT };
-            ui.painter()
-                .rect_filled(rect, if round { 12.0 } else { 4.0 }, fill);
-            if !use_pad || !round {
+            let primary = use_pad && glyph == "A";
+            let (fill, ink) = if primary { (TEXT, INK) } else { (PANEL_HI, TEXT) };
+            let radius = if round { 12.0 } else { 3.0 };
+            ui.painter().rect_filled(rect, radius, fill);
+            if !primary {
                 ui.painter()
-                    .rect_stroke(rect, 4.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+                    .rect_stroke(rect, radius, Stroke::new(1.0, LINE), StrokeKind::Inside);
             }
             ui.painter()
                 .text(rect.center(), Align2::CENTER_CENTER, label, mono(12.0), ink);
@@ -887,28 +931,24 @@ fn paint_row<T>(
     let painter = ui.painter_at(rect.expand(3.0));
     let focus = slide(ctx, response.id.with("focus"), selected, 0.14);
     let hover = slide(ctx, response.id.with("hover"), response.hovered(), 0.10);
-    let rect = rect.translate(vec2(8.0 * ease_out(focus), 0.0));
+    let rect = rect.translate(vec2(6.0 * ease_out(focus), 0.0));
     if selected {
         set_focus(ctx, rect.center());
     }
 
-    let fill = mix(
-        PANEL.gamma_multiply(0.9),
-        PANEL_HI,
-        hover * 0.5 + focus * 0.5,
+    // Flat: a step lighter when selected, an off-white hairline, and the
+    // accent tab on the left edge.
+    painter.rect_filled(rect, RADIUS, mix(PANEL, PANEL_HI, hover * 0.4 + focus * 0.6));
+    painter.rect_stroke(
+        rect,
+        RADIUS,
+        Stroke::new(1.0, mix(LINE.gamma_multiply(0.6), TEXT.gamma_multiply(0.75), focus)),
+        StrokeKind::Inside,
     );
-    painter.rect_filled(rect, 6.0, fill);
     if focus > 0.0 {
-        painter.rect_stroke(
-            rect,
-            6.0,
-            Stroke::new(1.5, LAVENDER.gamma_multiply(focus)),
-            StrokeKind::Inside,
-        );
-        // The lime tab on the left edge grows in.
         let bar = Rect::from_min_max(
-            Pos2::new(rect.left(), rect.center().y - 16.0 * focus),
-            Pos2::new(rect.left() + 5.0, rect.center().y + 16.0 * focus),
+            Pos2::new(rect.left(), rect.center().y - 14.0 * focus),
+            Pos2::new(rect.left() + 3.0, rect.center().y + 14.0 * focus),
         );
         painter.rect_filled(bar, 0.0, LIME);
     }
@@ -918,7 +958,7 @@ fn paint_row<T>(
         &painter,
         rect.left_center() + vec2(22.0, 0.0),
         Align2::LEFT_CENTER,
-        caps_job(&format!("{:02}", index + 1), 11.5, mix(LINE, LIME, focus)),
+        caps_job(&format!("{:02}", index + 1), 11.5, mix(MUTE, LIME, focus)),
     );
     let label_colour = match row.kind {
         RowKind::Danger => ERR,
@@ -958,19 +998,25 @@ fn paint_row<T>(
     match row.kind {
         RowKind::Toggle(on) => {
             let position = slide(ctx, response.id.with("toggle"), on, 0.16);
-            let track = Rect::from_center_size(right - vec2(26.0, 0.0), vec2(52.0, 26.0));
-            painter.rect_filled(track, 4.0, mix(LINE, LIME, position));
+            let track = Rect::from_center_size(right - vec2(24.0, 0.0), vec2(48.0, 24.0));
+            painter.rect_filled(track, 3.0, mix(PANEL_HI, LIME, position));
+            painter.rect_stroke(
+                track,
+                3.0,
+                Stroke::new(1.0, mix(LINE, LIME, position)),
+                StrokeKind::Inside,
+            );
             let travel = track.width() - 24.0;
             let knob_x = track.left() + 12.0 + travel * ease_out_back(position).clamp(-0.1, 1.1);
             let knob =
-                Rect::from_center_size(Pos2::new(knob_x, track.center().y), vec2(18.0, 18.0));
+                Rect::from_center_size(Pos2::new(knob_x, track.center().y), vec2(16.0, 16.0));
             painter.rect_filled(knob, 2.0, mix(DIM, INK, position));
             if response.clicked() {
                 act = Some(RowAct::Accept);
             }
         }
         RowKind::Choice => {
-            let arrow_colour = mix(DIM, LIME, focus);
+            let arrow_colour = mix(MUTE, TEXT, focus);
             let right_arrow = right - vec2(6.0, 0.0);
             arrow(&painter, right_arrow, 9.0, true, arrow_colour);
             let value_right = right_arrow - vec2(18.0, 0.0);
@@ -981,7 +1027,7 @@ fn paint_row<T>(
                 Align2::RIGHT_CENTER,
                 value,
                 value_font,
-                mix(TEXT, LIME, focus),
+                mix(SOFT, TEXT, focus),
             );
             let left_arrow = Pos2::new(value_rect.left() - 18.0, right.y);
             arrow(&painter, left_arrow, 9.0, false, arrow_colour);
@@ -1037,18 +1083,19 @@ struct Pose {
     focus: f32,
 }
 
-/// Selected cards grow with a little overshoot, lift and gently float.
+/// Selected cards grow a little, with a small overshoot, lift and gently
+/// float.
 fn card_pose(ctx: &egui::Context, response: &Response, rect: Rect, selected: bool) -> Pose {
     let focus = slide(ctx, response.id.with("focus"), selected, 0.22);
     let hover = slide(ctx, response.id.with("hover"), response.hovered(), 0.12);
-    let scale = 1.0 + 0.05 * ease_out_back(focus) + 0.015 * hover;
+    let scale = 1.0 + 0.03 * ease_out_back(focus) + 0.01 * hover;
     let float = if selected && motion(ctx) {
-        (clock(ctx) * 2.0).sin() * 2.0
+        (clock(ctx) * 2.0).sin() * 1.5
     } else {
         0.0
     };
     let rect = Rect::from_center_size(
-        rect.center() + vec2(0.0, -6.0 * focus + float),
+        rect.center() + vec2(0.0, -4.0 * focus + float),
         rect.size() * scale,
     );
     if selected {
@@ -1057,48 +1104,43 @@ fn card_pose(ctx: &egui::Context, response: &Response, rect: Rect, selected: boo
     Pose { rect, focus }
 }
 
-/// Lavender when selected, near-black otherwise.
-fn card_surface(ctx: &egui::Context, painter: &Painter, pose: &Pose, hovered: bool) {
-    let rect = pose.rect;
-    let radius = 8.0;
-    // A hard offset shadow in lime, like a print misregistration.
-    if pose.focus > 0.0 {
-        painter.rect_filled(
-            rect.translate(vec2(7.0, 7.0) * pose.focus),
-            radius,
-            LIME.gamma_multiply(pose.focus),
+/// The selection's light: a dithered glow around `rect`, `margin` points
+/// wide, drawn by the shader before the card so the card's inside stays
+/// flat. Its cells come in, in Bayer order, as `focus` rises.
+fn focus_glow(ctx: &egui::Context, painter: &Painter, rect: Rect, focus: f32, margin: f32) {
+    if focus <= 0.01 {
+        return;
+    }
+    let effect = Effect::edge(clock(ctx), margin, RADIUS, focus, [RAY_3, RAY_2, LIME]);
+    if !fx::paint(painter, rect.expand(margin), effect) {
+        painter.rect_stroke(
+            rect.expand(4.0),
+            RADIUS + 4.0,
+            Stroke::new(1.0, LIME.gamma_multiply(0.5 * focus)),
+            StrokeKind::Inside,
         );
     }
-    let rest = if hovered { PANEL_HI } else { PANEL };
-    painter.rect_filled(rect, radius, mix(rest, LAVENDER, pose.focus));
-    painter.rect_stroke(
-        rect,
-        radius,
-        Stroke::new(1.0, mix(LINE, LAVENDER, pose.focus)),
-        StrokeKind::Inside,
-    );
-    let _ = ctx;
 }
 
-fn status_line(
-    painter: &Painter,
-    ctx: &egui::Context,
-    pos: Pos2,
-    text: &str,
-    colour: Color32,
-    focus: f32,
-) {
-    // On a selected (lavender) card the status sits in a dark pill.
-    let job = caps_job(text, 11.5, if focus > 0.5 { LIME } else { colour });
-    let galley = painter.layout_job(job);
-    let size = galley.size() + vec2(30.0, 10.0);
-    let rect = Rect::from_min_size(pos - vec2(0.0, size.y * 0.5), size);
-    if focus > 0.5 {
-        painter.rect_filled(rect, 4.0, INK);
-    }
-    let dot = rect.left_center() + vec2(12.0, 0.0);
-    let live = colour == OK && motion(ctx);
-    if live {
+/// A flat dark card; selected, an off-white outline and the glow around.
+fn card_surface(ctx: &egui::Context, painter: &Painter, pose: &Pose, hovered: bool, glow: f32) {
+    let rect = pose.rect;
+    focus_glow(ctx, painter, rect, pose.focus, glow);
+    painter.rect_filled(rect, RADIUS, if hovered { PANEL_HI } else { PANEL });
+    painter.rect_stroke(
+        rect,
+        RADIUS,
+        Stroke::new(1.0 + 0.5 * pose.focus, mix(LINE, TEXT, pose.focus)),
+        StrokeKind::Inside,
+    );
+}
+
+/// A square status dot and a caps line. The dot pulses while the status is
+/// the live one (OK).
+fn status_line(painter: &Painter, ctx: &egui::Context, pos: Pos2, text: &str, colour: Color32) {
+    let galley = painter.layout_job(caps_job(text, 11.5, colour));
+    let dot = pos + vec2(3.0, 0.0);
+    if colour == OK && motion(ctx) {
         let pulse = (clock(ctx) * 2.4).sin() * 0.5 + 0.5;
         painter.rect_filled(
             Rect::from_center_size(dot, Vec2::splat(6.0 + 6.0 * pulse)),
@@ -1106,14 +1148,9 @@ fn status_line(
             colour.gamma_multiply(0.3 * (1.0 - pulse)),
         );
     }
-    let dot_colour = if focus > 0.5 { LIME } else { colour };
-    painter.rect_filled(
-        Rect::from_center_size(dot, Vec2::splat(6.0)),
-        0.0,
-        dot_colour,
-    );
+    painter.rect_filled(Rect::from_center_size(dot, Vec2::splat(6.0)), 0.0, colour);
     painter.galley(
-        Pos2::new(rect.left() + 22.0, rect.center().y - galley.size().y * 0.5),
+        Pos2::new(pos.x + 16.0, pos.y - galley.size().y * 0.5),
         galley,
         TEXT,
     );
@@ -1151,22 +1188,16 @@ pub fn tile(ui: &mut Ui, tile: &Tile, selected: bool, scroll_to: bool) -> Respon
     let rect = pose.rect;
     if tile.outlined && pose.focus < 0.01 {
         // Actions: a dashed outline instead of a solid card.
-        dashed_rect(
-            &painter,
-            rect,
-            if response.hovered() { LAVENDER } else { LINE },
-        );
+        dashed_rect(&painter, rect, if response.hovered() { DIM } else { LINE });
     } else {
-        card_surface(&ctx, &painter, &pose, response.hovered());
+        card_surface(&ctx, &painter, &pose, response.hovered(), 16.0);
     }
-    let ink = mix(TEXT, INK, pose.focus);
-    let dim = mix(DIM, INK.gamma_multiply(0.75), pose.focus);
 
     paint_job(
         &painter,
         rect.left_top() + vec2(16.0, 14.0),
         Align2::LEFT_TOP,
-        caps_job(&format!("{:02}", tile.number), 11.5, dim),
+        caps_job(&format!("{:02}", tile.number), 11.5, mix(MUTE, LIME, pose.focus)),
     );
     let (rows, cell): (&[&str], f32) = match tile.icon {
         TileIcon::Monitor => (&SCREEN_ICON, 3.0),
@@ -1192,7 +1223,7 @@ pub fn tile(ui: &mut Ui, tile: &Tile, selected: bool, scroll_to: bool) -> Respon
         Align2::LEFT_BOTTOM,
         {
             let mut job = LayoutJob::default();
-            job.append(&title, 0.0, format(title_font, ink, -0.6));
+            job.append(&title, 0.0, format(title_font, TEXT, -0.6));
             job
         },
     );
@@ -1203,16 +1234,15 @@ pub fn tile(ui: &mut Ui, tile: &Tile, selected: bool, scroll_to: bool) -> Respon
         Align2::LEFT_CENTER,
         subtitle,
         small,
-        dim,
+        DIM,
     );
     if let Some((status, colour)) = tile.status {
         status_line(
             &painter,
             &ctx,
-            rect.left_bottom() + vec2(10.0, -22.0),
+            rect.left_bottom() + vec2(16.0, -22.0),
             status,
             colour,
-            pose.focus,
         );
     }
     response
@@ -1248,8 +1278,8 @@ pub enum HeroIcon {
     Host,
 }
 
-/// One of the two big choices on the Home screen. `live` animates the sun
-/// (this PC is being shared right now).
+/// One of the two big choices on the Home screen. `live` animates the
+/// signal (this PC is being shared right now).
 #[allow(clippy::too_many_arguments)]
 pub fn hero_card(
     ui: &mut Ui,
@@ -1265,10 +1295,8 @@ pub fn hero_card(
     let ctx = ui.ctx().clone();
     let painter = ui.painter().clone();
     let pose = card_pose(&ctx, &response, slot, selected);
-    card_surface(&ctx, &painter, &pose, response.hovered());
+    card_surface(&ctx, &painter, &pose, response.hovered(), 24.0);
     let rect = pose.rect;
-    let ink = mix(TEXT, INK, pose.focus);
-    let dim = mix(DIM, INK.gamma_multiply(0.75), pose.focus);
     let t = clock(&ctx);
 
     let number = match icon {
@@ -1279,7 +1307,7 @@ pub fn hero_card(
         &painter,
         rect.left_top() + vec2(22.0, 20.0),
         Align2::LEFT_TOP,
-        caps_job(number, 12.5, dim),
+        caps_job(number, 12.5, mix(MUTE, LIME, pose.focus)),
     );
     match icon {
         HeroIcon::Join => {
@@ -1308,7 +1336,7 @@ pub fn hero_card(
                 cell,
                 t,
                 live,
-                [TEXT.gamma_multiply(0.45), TEXT],
+                [TEXT.gamma_multiply(0.4), TEXT],
             );
         }
     }
@@ -1317,29 +1345,28 @@ pub fn hero_card(
         &painter,
         rect.left_bottom() + vec2(20.0, -98.0),
         Align2::LEFT_BOTTOM,
-        wordmark_job(title, 64.0, ink),
+        wordmark_job(title, 64.0, TEXT),
     );
     painter.text(
         rect.left_bottom() + vec2(22.0, -80.0),
         Align2::LEFT_CENTER,
         subtitle,
         font(17.0),
-        dim,
+        DIM,
     );
     status_line(
         &painter,
         &ctx,
-        rect.left_bottom() + vec2(16.0, -36.0),
+        rect.left_bottom() + vec2(22.0, -36.0),
         status,
         status_colour,
-        pose.focus,
     );
     response
 }
 
 // ----------------------------------------------------------- small widgets
 
-/// A button. `selected` fills it: lime, or red for `danger`.
+/// A button. `selected` inverts it: off-white, or red for `danger`.
 pub fn button(ui: &mut Ui, text: &str, selected: bool, danger: bool) -> Response {
     let label = text.to_uppercase();
     let galley = ui.painter().layout_no_wrap(label.clone(), bold(15.0), TEXT);
@@ -1348,29 +1375,19 @@ pub fn button(ui: &mut Ui, text: &str, selected: bool, danger: bool) -> Response
     let ctx = ui.ctx();
     let hover = slide(ctx, response.id.with("hover"), response.hovered(), 0.1);
     let painter = ui.painter();
-    let accent = if danger { ERR } else { LIME };
     if selected {
-        // Offset shadow, pressed in on hover.
-        let shift = 4.0 * (1.0 - hover);
-        painter.rect_filled(rect.translate(vec2(shift, shift)), 4.0, PURPLE);
-        let face = rect.translate(vec2(4.0 - shift, 4.0 - shift) * 0.5);
-        painter.rect_filled(face, 4.0, accent);
-        painter.text(face.center(), Align2::CENTER_CENTER, label, bold(15.0), INK);
+        painter.rect_filled(rect, RADIUS, if danger { ERR } else { TEXT });
+        painter.text(rect.center(), Align2::CENTER_CENTER, label, bold(15.0), INK);
     } else {
-        painter.rect_filled(rect, 4.0, mix(PANEL, PANEL_HI, hover));
+        painter.rect_filled(rect, RADIUS, mix(PANEL, PANEL_HI, hover));
         painter.rect_stroke(
             rect,
-            4.0,
-            Stroke::new(1.5, mix(LINE, LAVENDER, hover)),
+            RADIUS,
+            Stroke::new(1.0, mix(LINE, DIM, hover)),
             StrokeKind::Inside,
         );
-        painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            label,
-            bold(15.0),
-            TEXT,
-        );
+        let ink = if danger { ERR } else { TEXT };
+        painter.text(rect.center(), Align2::CENTER_CENTER, label, bold(15.0), ink);
     }
     response
 }
@@ -1387,8 +1404,8 @@ pub fn chip_live(ui: &mut Ui, text: &str, colour: Color32, live: bool) {
     let size = vec2(galley.size().x + 32.0, 28.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 4.0, PANEL.gamma_multiply(0.9));
-    painter.rect_stroke(rect, 4.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+    painter.rect_filled(rect, 3.0, PANEL);
+    painter.rect_stroke(rect, 3.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
     let dot = rect.left_center() + vec2(13.0, 0.0);
     if live && motion(ui.ctx()) {
         let pulse = (clock(ui.ctx()) * 2.4).sin() * 0.5 + 0.5;
@@ -1406,36 +1423,69 @@ pub fn chip_live(ui: &mut Ui, text: &str, colour: Color32, live: bool) {
     );
 }
 
-/// A bar that fills with lime, its leading edge breaking up into a dither.
+/// A bar filled to `fraction`: a dithered gradient from grey to the
+/// accent, denser towards its leading edge, which breaks up into the
+/// dither.
 pub fn progress_bar(ui: &mut Ui, fraction: f32) {
     let (rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 14.0), Sense::hover());
+        ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 12.0), Sense::hover());
+    let ctx = ui.ctx().clone();
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, PANEL_HI);
-    let cell = 3.5;
-    let filled = rect.width() * fraction.clamp(0.0, 1.0);
-    painter.rect_filled(
-        Rect::from_min_size(rect.min, vec2(filled, rect.height())),
-        2.0,
-        LIME,
-    );
-    let rows = (rect.height() / cell) as i32;
-    for column in 0..6 {
-        let x = rect.left() + filled + column as f32 * cell;
-        if x + cell > rect.right() {
-            break;
+    let effect = Effect::ramp(clock(&ctx), fraction, RAY_2, LIME, PANEL_HI);
+    if !fx::paint(painter, rect, effect) {
+        let fraction = fraction.clamp(0.0, 1.0);
+        painter.rect_filled(rect, 0.0, PANEL_HI);
+        dither_fill(painter, rect, 3.0, LIME, |x| {
+            if x <= fraction {
+                1.0
+            } else {
+                (1.0 - (x - fraction) / 0.12).max(0.0) * 0.8
+            }
+        });
+    }
+}
+
+/// A bar with a band of light sweeping along it: something is being
+/// measured or searched for, with no end known.
+pub fn scan_bar(ui: &mut Ui, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 8.0), Sense::hover());
+    let ctx = ui.ctx().clone();
+    let effect = Effect::scan(clock(&ctx), RAY_2, LIME, PANEL_HI);
+    if !fx::paint(ui.painter(), rect, effect) {
+        let t = ctx.input(|input| input.time) as f32;
+        meter(ui.painter(), rect, t);
+    }
+}
+
+/// The scan drawn on the CPU (no shader needed): for small places, like
+/// the stream overlay, that repaint rarely.
+pub fn meter(painter: &Painter, rect: Rect, t: f32) {
+    let centre = (t * 0.55).fract() * 1.8 - 0.4;
+    dither_fill(painter, rect, 3.0, LIME, |x| {
+        let band = (1.0 - (x - centre).abs() / 0.4).max(0.0);
+        band * band
+    });
+}
+
+/// Square cells of `colour` over `rect`, on where `level(x)` (x from 0 at
+/// the left to 1 at the right) beats a 4 x 4 ordered dither.
+pub fn dither_fill(painter: &Painter, rect: Rect, cell: f32, colour: Color32, level: impl Fn(f32) -> f32) {
+    let columns = (rect.width() / cell).floor() as i32;
+    let rows = (rect.height() / cell).floor() as i32;
+    let gap = if cell >= 3.0 { 1.0 } else { 0.0 };
+    for column in 0..columns {
+        let x = (column as f32 + 0.5) / columns.max(1) as f32;
+        let value = level(x);
+        if value <= 0.0 {
+            continue;
         }
         for row in 0..rows {
-            // Fewer cells the further from the edge.
-            let keep = (row + column) % (column / 2 + 2) == 0;
-            if keep {
+            if value > bayer4(column, row) {
+                let min = rect.min + vec2(column as f32 * cell, row as f32 * cell);
                 painter.rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(x, rect.top() + row as f32 * cell),
-                        Vec2::splat(cell),
-                    ),
+                    Rect::from_min_size(min, Vec2::splat(cell - gap)),
                     0.0,
-                    LIME,
+                    colour,
                 );
             }
         }
@@ -1456,7 +1506,8 @@ pub enum ActionKind {
 }
 
 /// A large button with a title and a line of explanation, for the few main
-/// actions of a screen.
+/// actions of a screen. Selected, it inverts (off-white, or red for
+/// danger) and the glow comes up around it.
 pub fn action_card(
     ui: &mut Ui,
     width: f32,
@@ -1469,58 +1520,64 @@ pub fn action_card(
     let ctx = ui.ctx().clone();
     let focus = slide(&ctx, response.id.with("focus"), selected, 0.16);
     let hover = slide(&ctx, response.id.with("hover"), response.hovered(), 0.1);
-    let painter = ui.painter();
-    let (fill, ink, sub) = match kind {
-        ActionKind::Primary => (LIME, INK, INK.gamma_multiply(0.7)),
-        ActionKind::Danger => (ERR, INK, INK.gamma_multiply(0.7)),
-        ActionKind::Plain => (mix(PANEL, PANEL_HI, hover), TEXT, DIM),
-    };
-    if focus > 0.0 {
+    let painter = ui.painter().clone();
+    if selected {
         set_focus(&ctx, rect.center());
-        let shadow = if kind == ActionKind::Plain { LAVENDER } else { PURPLE };
-        painter.rect_filled(rect.translate(vec2(5.0, 5.0) * focus), 6.0, shadow.gamma_multiply(focus));
     }
-    let face = rect.translate(vec2(-1.0, -1.0) * focus);
-    painter.rect_filled(face, 6.0, fill);
-    let outline = if kind == ActionKind::Plain {
-        mix(LINE, LAVENDER, focus.max(hover))
-    } else {
-        Color32::TRANSPARENT
+    focus_glow(&ctx, &painter, rect, focus, 14.0);
+    let (accent, inverted, outline) = match kind {
+        ActionKind::Primary => (LIME, TEXT, TEXT.gamma_multiply(0.5)),
+        ActionKind::Danger => (ERR, ERR, ERR.gamma_multiply(0.6)),
+        ActionKind::Plain => (DIM, TEXT, LINE),
     };
-    painter.rect_stroke(face, 6.0, Stroke::new(1.5, outline), StrokeKind::Inside);
+    painter.rect_filled(rect, RADIUS, mix(mix(PANEL, PANEL_HI, hover), inverted, focus));
+    painter.rect_stroke(
+        rect,
+        RADIUS,
+        Stroke::new(1.0, outline.gamma_multiply(1.0 - focus)),
+        StrokeKind::Inside,
+    );
+    let title_colour = if kind == ActionKind::Danger { ERR } else { TEXT };
     painter.text(
-        face.left_center() + vec2(22.0, -11.0),
+        rect.left_center() + vec2(22.0, -11.0),
         Align2::LEFT_CENTER,
         title.to_uppercase(),
         bold(18.0),
-        ink,
+        mix(title_colour, INK, focus),
     );
     painter.text(
-        face.left_center() + vec2(22.0, 13.0),
+        rect.left_center() + vec2(22.0, 13.0),
         Align2::LEFT_CENTER,
         subtitle,
         font(14.0),
-        sub,
+        mix(DIM, INK.gamma_multiply(0.7), focus),
     );
-    arrow(painter, face.right_center() - vec2(24.0, 0.0), 10.0, true, ink.gamma_multiply(0.4 + 0.6 * focus));
+    arrow(
+        &painter,
+        rect.right_center() - vec2(24.0, 0.0),
+        10.0,
+        true,
+        mix(accent, INK, focus),
+    );
     response
 }
 
 /// One-time code boxes. `digits` fills them left to right; the next empty
-/// box is outlined in lime while `active`. `shake` (0..1, decaying) jiggles
-/// the row after a wrong code.
+/// box is outlined in off-white, with a dithered accent caret, while
+/// `active`. `shake` (0..1, decaying) jiggles the row after a wrong code.
 pub fn code_boxes(ui: &mut Ui, digits: &str, len: usize, box_size: Vec2, active: bool, shake: f32) {
     let gap = box_size.x * 0.18;
     let group_gap = box_size.x * 0.35;
     let width = box_size.x * len as f32 + gap * (len - 1) as f32 + group_gap;
     let (rect, _) = ui.allocate_exact_size(vec2(width, box_size.y), Sense::hover());
     let ctx = ui.ctx().clone();
+    let t = clock(&ctx);
     let offset = if shake > 0.0 {
-        (clock(&ctx) * 60.0).sin() * 10.0 * shake
+        (t * 60.0).sin() * 10.0 * shake
     } else {
         0.0
     };
-    let blink = !motion(&ctx) || (clock(&ctx) * 2.0).fract() < 0.6;
+    let moving = motion(&ctx);
     let painter = ui.painter();
     let chars: Vec<char> = digits.chars().collect();
     for index in 0..len {
@@ -1531,15 +1588,15 @@ pub fn code_boxes(ui: &mut Ui, digits: &str, len: usize, box_size: Vec2, active:
         let cell = Rect::from_min_size(Pos2::new(x, rect.top()), box_size);
         let filled = chars.get(index);
         let current = active && index == chars.len();
-        painter.rect_filled(cell, 8.0, if filled.is_some() { PANEL_HI } else { VOID });
-        let outline = if current {
-            LIME
+        painter.rect_filled(cell, RADIUS, if filled.is_some() { PANEL_HI } else { PANEL });
+        let (width, outline) = if current {
+            (1.5, TEXT)
         } else if filled.is_some() {
-            LAVENDER
+            (1.0, TEXT.gamma_multiply(0.35))
         } else {
-            LINE
+            (1.0, LINE)
         };
-        painter.rect_stroke(cell, 8.0, Stroke::new(if current { 2.5 } else { 1.5 }, outline), StrokeKind::Inside);
+        painter.rect_stroke(cell, RADIUS, Stroke::new(width, outline), StrokeKind::Inside);
         if let Some(digit) = filled {
             painter.text(
                 cell.center(),
@@ -1548,12 +1605,22 @@ pub fn code_boxes(ui: &mut Ui, digits: &str, len: usize, box_size: Vec2, active:
                 black(box_size.y * 0.55),
                 TEXT,
             );
-        } else if current && blink {
+        } else if current {
+            // The caret breathes: its cells come and go in Bayer order.
             let caret = Rect::from_center_size(
-                cell.center() + vec2(0.0, box_size.y * 0.28),
-                vec2(box_size.x * 0.42, 4.0),
+                cell.center() + vec2(0.0, box_size.y * 0.24),
+                vec2(box_size.x * 0.46, 8.0),
             );
-            painter.rect_filled(caret, 1.0, LIME);
+            let gain = if moving {
+                0.5 + 0.5 * (t * 4.0).sin()
+            } else {
+                1.0
+            };
+            if !fx::paint(painter, caret, Effect::caret(t, gain, LIME).cell(2.0))
+                && (!moving || (t * 2.0).fract() < 0.6)
+            {
+                painter.rect_filled(caret.shrink2(vec2(0.0, 2.0)), 0.0, LIME);
+            }
         }
     }
 }
@@ -1561,7 +1628,8 @@ pub fn code_boxes(ui: &mut Ui, digits: &str, len: usize, box_size: Vec2, active:
 /// Labels of the code keypad, row by row.
 pub const KEYPAD: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "OK"];
 
-/// A 3 x 4 number pad for gamepads and mice. Returns the key clicked.
+/// A 3 x 4 number pad for gamepads and mice. Returns the key clicked. The
+/// selected key inverts; OK, the one that sends, inverts to the accent.
 pub fn keypad(ui: &mut Ui, selected: usize, key_size: Vec2) -> Option<usize> {
     let gap = 8.0;
     let mut clicked = None;
@@ -1574,18 +1642,20 @@ pub fn keypad(ui: &mut Ui, selected: usize, key_size: Vec2) -> Option<usize> {
                 let is_selected = index == selected;
                 let painter = ui.painter();
                 let special = index == 9 || index == 11;
-                let fill = if is_selected {
-                    if index == 11 { LIME } else { LAVENDER }
-                } else if response.hovered() {
-                    PANEL_HI
-                } else if special {
-                    PANEL
+                if is_selected {
+                    painter.rect_filled(rect, RADIUS, if index == 11 { LIME } else { TEXT });
                 } else {
-                    VOID
+                    let fill = if response.hovered() { PANEL_HI } else { PANEL };
+                    painter.rect_filled(rect, RADIUS, fill);
+                    painter.rect_stroke(rect, RADIUS, Stroke::new(1.0, LINE), StrokeKind::Inside);
+                }
+                let ink = if is_selected {
+                    INK
+                } else if special {
+                    SOFT
+                } else {
+                    TEXT
                 };
-                painter.rect_filled(rect, 6.0, fill);
-                painter.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
-                let ink = if is_selected { INK } else { TEXT };
                 let label_font = if special { mono(14.0) } else { bold(22.0) };
                 painter.text(rect.center(), Align2::CENTER_CENTER, KEYPAD[index], label_font, ink);
                 if response.clicked() {
@@ -1609,21 +1679,21 @@ pub fn keypad_move(selected: usize, nav: Nav) -> usize {
     }
 }
 
-/// An entry of the settings category list.
+/// An entry of the settings category list. Selected, it inverts.
 pub fn nav_item(ui: &mut Ui, width: f32, index: usize, title: &str, subtitle: &str, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(width, 62.0), Sense::click());
     let ctx = ui.ctx().clone();
     let focus = slide(&ctx, response.id.with("focus"), selected, 0.14);
     let hover = slide(&ctx, response.id.with("hover"), response.hovered(), 0.1);
     let painter = ui.painter();
-    painter.rect_filled(rect, 6.0, mix(mix(VOID.gamma_multiply(0.0), PANEL, hover), LAVENDER, focus));
+    painter.rect_filled(rect, RADIUS, mix(mix(Color32::TRANSPARENT, PANEL, hover), TEXT, focus));
     let ink = mix(TEXT, INK, focus);
     let dim = mix(DIM, INK.gamma_multiply(0.7), focus);
     paint_job(
         painter,
         rect.left_center() + vec2(14.0, -10.0),
         Align2::LEFT_CENTER,
-        caps_job(&format!("{:02}", index + 1), 11.0, dim),
+        caps_job(&format!("{:02}", index + 1), 11.0, mix(MUTE, INK.gamma_multiply(0.6), focus)),
     );
     painter.text(rect.left_center() + vec2(44.0, -10.0), Align2::LEFT_CENTER, title, bold(17.0), ink);
     let small = font(13.0);
@@ -1632,12 +1702,12 @@ pub fn nav_item(ui: &mut Ui, width: f32, index: usize, title: &str, subtitle: &s
     response
 }
 
-/// A small fact: a caps label over a value, on a dark tile.
+/// A small fact: a caps label over a value, on a flat dark tile.
 pub fn fact(ui: &mut Ui, width: f32, label: &str, value: &str, colour: Color32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 62.0), Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 6.0, PANEL.gamma_multiply(0.9));
-    painter.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+    painter.rect_filled(rect, RADIUS, PANEL);
+    painter.rect_stroke(rect, RADIUS, Stroke::new(1.0, LINE), StrokeKind::Inside);
     paint_job(
         painter,
         rect.left_top() + vec2(14.0, 12.0),
@@ -1683,7 +1753,7 @@ impl Confetti {
             seed ^= seed << 5;
             (seed % 10_000) as f32 / 10_000.0
         };
-        let colours = [LIME, LAVENDER, LIME, PURPLE, TEXT];
+        let colours = [LIME, TEXT, RAY_3, TEXT, LIME];
         self.pieces = (0..80)
             .map(|index| {
                 let angle = (-170.0 + 160.0 * random()).to_radians();
@@ -1731,18 +1801,35 @@ mod tests {
 
     #[test]
     fn accent_words_are_marked_with_asterisks() {
-        let job = headline_job("Let there be *light*.", 40.0, TEXT, LIME);
+        let job = headline_job("Let there be *light*.", 40.0, SOFT, TEXT);
         let parts: Vec<&str> = job
             .sections
             .iter()
             .map(|section| &job.text[section.byte_range.clone()])
             .collect();
         assert_eq!(parts, ["Let there be ", "light", "."]);
-        assert_eq!(job.sections[1].format.color, LIME);
-        assert_eq!(
-            job.sections[1].format.font_id.family,
-            FontFamily::Name(GOTHIC.into())
-        );
+        assert_eq!(job.sections[0].format.color, SOFT);
+        assert_eq!(job.sections[1].format.color, TEXT);
+        // One typeface: the emphasis is in the colour, not a second font.
+        assert!(job
+            .sections
+            .iter()
+            .all(|section| section.format.font_id.family == FontFamily::Name(BOLD.into())));
+    }
+
+    #[test]
+    fn quiet_rects_merge_down_to_what_the_shader_takes() {
+        let rects: Vec<Rect> = (0..12)
+            .map(|i| Rect::from_min_size(Pos2::new(0.0, i as f32 * 40.0), vec2(300.0, 30.0)))
+            .collect();
+        let merged = merge_rects(rects.clone(), fx::QUIET_MAX);
+        assert_eq!(merged.len(), fx::QUIET_MAX);
+        // Nothing is lost: every input stays covered.
+        for rect in &rects {
+            assert!(merged.iter().any(|m| m.contains_rect(*rect)));
+        }
+        // Few enough already: unchanged.
+        assert_eq!(merge_rects(rects[..3].to_vec(), fx::QUIET_MAX), rects[..3].to_vec());
     }
 
     #[test]

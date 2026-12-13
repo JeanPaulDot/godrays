@@ -463,7 +463,7 @@ impl App {
                         };
                         if show_stats {
                             let rect = slot(stats_w);
-                            paint_stats(ui.painter(), rect, &stats);
+                            paint_stats(ui.painter(), rect, &stats, ui.input(|i| i.time) as f32);
                             let close = Rect::from_min_max(
                                 Pos2::new(rect.right() - 30.0, rect.top()),
                                 rect.max,
@@ -655,15 +655,15 @@ fn tune_panel(
     before: Option<&str>,
 ) -> Option<TuneAction> {
     let painter = ui.painter().clone();
-    painter.rect_filled(panel, 6.0, ui::PANEL);
-    painter.rect_stroke(panel, 6.0, Stroke::new(1.0, ui::LINE), egui::StrokeKind::Inside);
+    painter.rect_filled(panel, 4.0, ui::PANEL);
+    painter.rect_stroke(panel, 4.0, Stroke::new(1.0, ui::LINE), egui::StrokeKind::Inside);
     let inner = panel.shrink2(vec2(16.0, 12.0));
     painter.text(
         inner.left_top(),
         Align2::LEFT_TOP,
         "TUNE THE STREAM",
         ui::mono(11.5),
-        ui::LIME,
+        ui::DIM,
     );
     painter.text(
         inner.right_top(),
@@ -693,7 +693,7 @@ fn tune_panel(
         for (rect, delta, glyph) in [(left, -1, "\u{25c0}"), (right, 1, "\u{25b6}")] {
             let response = ui.interact(rect, ui.id().with(("tune", label, delta)), Sense::click());
             let hot = response.hovered();
-            painter.rect_filled(rect, 4.0, if hot { ui::LAVENDER } else { ui::PANEL_HI });
+            painter.rect_filled(rect, 3.0, if hot { ui::TEXT } else { ui::PANEL_HI });
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -731,8 +731,8 @@ fn tune_panel(
     let apply = Rect::from_min_size(Pos2::new(inner.left(), buttons_top), vec2(inner.width() * 0.62, 40.0));
     let cancel = Rect::from_min_max(Pos2::new(apply.right() + 10.0, buttons_top), inner.right_bottom());
     let response = ui.interact(apply, ui.id().with("tune-apply"), Sense::click());
-    let fill = if response.hovered() { ui::mix(ui::LIME, ui::TEXT, 0.25) } else { ui::LIME };
-    painter.rect_filled(apply, 5.0, fill);
+    let fill = if response.hovered() { ui::LIME } else { ui::TEXT };
+    painter.rect_filled(apply, 3.0, fill);
     painter.text(apply.center(), Align2::CENTER_CENTER, "APPLY \u{b7} RECONNECT", ui::bold(15.0), ui::INK);
     if response.clicked() {
         action = Some(TuneAction::Apply);
@@ -757,7 +757,7 @@ fn paint_close(painter: &egui::Painter, rect: Rect, hot: bool) {
 
 fn paint_button(painter: &egui::Painter, rect: Rect, text: &str, hot: bool, on: bool) {
     let (fill, ink) = if on {
-        (ui::LAVENDER, ui::INK)
+        (ui::TEXT, ui::INK)
     } else if hot {
         (ui::PANEL_HI, ui::TEXT)
     } else {
@@ -768,7 +768,7 @@ fn paint_button(painter: &egui::Painter, rect: Rect, text: &str, hot: bool, on: 
     painter.text(rect.center(), Align2::CENTER_CENTER, text, ui::mono(12.5), ink);
 }
 
-fn paint_stats(painter: &egui::Painter, rect: Rect, stats: &crate::metrics::Summary) {
+fn paint_stats(painter: &egui::Painter, rect: Rect, stats: &crate::metrics::Summary, t: f32) {
     painter.rect_filled(rect, 0.0, ui::VOID);
     painter.rect_filled(
         Rect::from_min_size(rect.min, vec2(4.0, rect.height())),
@@ -776,13 +776,19 @@ fn paint_stats(painter: &egui::Painter, rect: Rect, stats: &crate::metrics::Summ
         ui::LIME,
     );
     if stats.frames == 0 {
-        painter.text(
+        let label = painter.text(
             rect.left_center() + vec2(16.0, 0.0),
             Align2::LEFT_CENTER,
-            "MEASURING...",
+            "MEASURING",
             ui::mono(12.5),
             ui::DIM,
         );
+        // A band of dithered light sweeps along while the first frames come in.
+        let track = Rect::from_min_max(
+            Pos2::new(label.right() + 14.0, rect.center().y - 6.0),
+            Pos2::new(rect.right() - 44.0, rect.center().y + 6.0),
+        );
+        ui::meter(painter, track, t);
         return;
     }
     let total = painter.text(

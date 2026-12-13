@@ -831,7 +831,7 @@ impl App {
                 1 => "Join \u{b7} 1 saved host".to_owned(),
                 n => format!("Join \u{b7} {n} saved hosts"),
             };
-            ui::caps(ui, &label, ui::LIME);
+            ui::caps(ui, &label, ui::DIM);
             ui::headline(ui, "Pick a *host*.", 46.0);
         });
         ui.add_space(14.0);
@@ -907,7 +907,7 @@ impl App {
             let status = if found.pairing {
                 ("Pairing open \u{b7} press A".to_owned(), ui::LIME)
             } else if found.hosting {
-                ("Hosting \u{b7} pair to join".to_owned(), ui::LAVENDER)
+                ("Hosting \u{b7} pair to join".to_owned(), ui::TEXT)
             } else {
                 ("On your network".to_owned(), ui::DIM)
             };
@@ -1023,7 +1023,7 @@ impl App {
                 egui::Frame::new()
                     .fill(ui::PANEL)
                     .stroke(Stroke::new(1.0, colour))
-                    .corner_radius(10.0)
+                    .corner_radius(4.0)
                     .inner_margin(Margin::symmetric(16, 10))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -1306,7 +1306,8 @@ impl App {
                     |ui| {
                         let (title, _, intro) = SETTINGS_TABS[self.settings_tab];
                         ui::headline(ui, &format!("*{title}*"), 40.0);
-                        ui.label(RichText::new(intro).color(ui::DIM).size(15.0));
+                        let rect = ui.label(RichText::new(intro).color(ui::DIM).size(15.0)).rect;
+                        ui::quiet(ui.ctx(), rect);
                         ui.add_space(10.0);
                         let list_height = (ui.available_height() - 52.0).max(120.0);
                         let mut selected = self.settings_selected;
@@ -1633,7 +1634,7 @@ impl App {
             ui::caps(
                 ui,
                 "Host \u{b7} where to connect and how to sign in",
-                ui::LIME,
+                ui::DIM,
             );
             ui::headline(ui, &title, 46.0);
             ui.add_space(4.0);
@@ -1798,12 +1799,12 @@ impl App {
                 egui::Frame::new()
                     .fill(ui::PANEL)
                     .stroke(Stroke::new(1.0, ui::LINE))
-                    .corner_radius(16.0)
+                    .corner_radius(6.0)
                     .inner_margin(Margin::same(24)),
             )
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                ui.label(ui::caps_job(&input.title, 13.0, ui::LIME));
+                ui.label(ui::caps_job(&input.title, 13.0, ui::DIM));
                 ui.add_space(6.0);
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut input.value)
@@ -1833,11 +1834,19 @@ impl App {
                             } else if active || response.hovered() {
                                 ui::PANEL_HI
                             } else {
-                                ui::BG
+                                ui::PANEL
                             };
-                            ui.painter().rect_filled(rect, 8.0, fill);
+                            ui.painter().rect_filled(rect, 4.0, fill);
+                            if !is_selected {
+                                ui.painter().rect_stroke(
+                                    rect,
+                                    4.0,
+                                    Stroke::new(1.0, ui::LINE),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
                             let ink = if is_selected {
-                                Color32::from_rgb(0x0B, 0x0E, 0x14)
+                                ui::INK
                             } else {
                                 ui::TEXT
                             };
@@ -1911,12 +1920,12 @@ impl App {
                 egui::Frame::new()
                     .fill(ui::PANEL)
                     .stroke(Stroke::new(1.0, ui::LINE))
-                    .corner_radius(16.0)
+                    .corner_radius(6.0)
                     .inner_margin(Margin::same(26)),
             )
             .show(ctx, |ui| {
                 ui.set_min_width(380.0);
-                ui.label(ui::headline_job(&confirm.title, 28.0, ui::TEXT, ui::LIME));
+                ui.label(ui::headline_job(&confirm.title, 28.0, ui::SOFT, ui::TEXT));
                 ui.label(RichText::new(&confirm.body).color(ui::DIM));
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
@@ -1989,7 +1998,8 @@ impl App {
                 };
                 ui::caps(ui, "Stream ended", ui::ERR);
                 ui::headline(ui, &headline, 46.0);
-                ui.label(RichText::new(detail).color(ui::DIM).size(16.0));
+                let rect = ui.label(RichText::new(detail).color(ui::DIM).size(16.0)).rect;
+                ui::quiet(ui.ctx(), rect);
             } else {
                 let name = plain(&view.host_name);
                 let (label, headline, colour) = match phase {
@@ -1999,7 +2009,7 @@ impl App {
                         format!("Finding *{name}* again..."),
                         ui::WARN,
                     ),
-                    _ => ("Connecting", format!("Reaching *{name}*..."), ui::LAVENDER),
+                    _ => ("Connecting", format!("Reaching *{name}*..."), ui::SOFT),
                 };
                 ui::caps(ui, label, colour);
                 ui::headline(ui, &headline, 46.0);
@@ -2038,7 +2048,7 @@ impl App {
                 }
                 for (keys, what) in ways {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(keys).color(ui::ACCENT3).size(15.0));
+                        ui.label(RichText::new(keys).color(ui::TEXT).size(15.0));
                         ui.label(RichText::new(what).color(ui::DIM).size(15.0));
                     });
                 }
@@ -2070,8 +2080,9 @@ impl App {
             );
             ui.add_space(4.0);
             egui::Frame::new()
-                .fill(ui::PANEL.gamma_multiply(0.8))
-                .corner_radius(14.0)
+                .fill(ui::PANEL)
+                .stroke(Stroke::new(1.0, ui::LINE))
+                .corner_radius(4.0)
                 .inner_margin(Margin::same(14))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -2235,8 +2246,8 @@ impl App {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(ui::PANEL_HI)
-                    .stroke(Stroke::new(1.5, toast.colour))
-                    .corner_radius(20.0)
+                    .stroke(Stroke::new(1.0, toast.colour))
+                    .corner_radius(4.0)
                     .inner_margin(Margin::symmetric(20, 12))
                     .show(ui, |ui| {
                         ui.set_max_width(720.0);
@@ -2425,7 +2436,8 @@ fn centered(ui: &mut egui::Ui, max_width: f32, add: impl FnOnce(&mut egui::Ui)) 
 
 fn help_line(ui: &mut egui::Ui, text: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(text).color(ui::DIM).size(14.5));
+    let rect = ui.label(RichText::new(text).color(ui::DIM).size(14.5)).rect;
+    ui::quiet(ui.ctx(), rect);
 }
 
 /// A name safe to put in a headline (asterisks mark the accent word).
