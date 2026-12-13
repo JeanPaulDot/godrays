@@ -11,22 +11,23 @@
 <meta property="og:image" content="img/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=JetBrains+Mono:wght@500;700&family=UnifrakturCook:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
+  /* The launcher's palette (src/ui.rs): near-black, off-white, greys and
+     one accent, kept for what is live or selected. */
   :root {
-    --void: #060409;
-    --panel: #100c18;
-    --panel-hi: #1c152a;
-    --line: #2e2444;
-    --text: #f6f3fc;
-    --dim: #968cb2;
-    --lavender: #b794ff;
-    --purple: #7b45f5;
+    --void: #08080a;
+    --panel: #0f0f12;
+    --panel-hi: #1a1a1e;
+    --line: #2c2c31;
+    --text: #f0efea;
+    --soft: #9e9d98;
+    --dim: #868581;
+    --mute: #4c4c51;
     --lime: #c8ff3d;
-    --ink: #0b0614;
+    --ink: #0a0a0b;
     --grotesk: "Archivo", "Arial", sans-serif;
     --black: "Archivo", "Arial Black", sans-serif;
-    --gothic: "UnifrakturCook", "Old English Text MT", serif;
     --mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
   }
   * { box-sizing: border-box; }
@@ -46,7 +47,7 @@
     width: 100vw;
     height: 100vh;
     z-index: -1;
-    background: radial-gradient(ellipse at 50% -10%, #2b125e 0%, var(--void) 60%);
+    background: radial-gradient(ellipse at 50% -10%, #1c1a20 0%, var(--void) 60%);
   }
   a { color: inherit; }
   .wrap { width: min(1120px, calc(100vw - 48px)); margin: 0 auto; }
@@ -58,13 +59,9 @@
     color: var(--dim);
   }
   .caps.lime { color: var(--lime); }
-  em.g {
-    font-family: var(--gothic);
-    font-style: normal;
-    font-weight: 700;
-    color: var(--lime);
-    letter-spacing: 0;
-  }
+  /* Headlines: one bold grotesk, soft grey, the emphasis in off-white. */
+  h1, h2 { color: var(--soft); }
+  em.g { font-style: normal; color: var(--text); }
 
   /* ------------------------------------------------------------ nav */
   nav {
@@ -74,56 +71,70 @@
     padding: 22px 28px;
   }
   nav .links { display: flex; gap: 22px; }
-  nav .links a { text-decoration: none; }
-  nav .links a:hover { color: var(--text); }
+  nav .links a { text-decoration: none; transition: color 0.15s; }
+  nav .links a:hover, nav .links a:focus-visible { color: var(--text); }
   .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
   .brand img { width: 28px; height: 28px; image-rendering: pixelated; }
 
   /* ----------------------------------------------------------- hero */
   .hero { text-align: center; padding: 11vh 0 40px; }
   h1 {
-    font-family: var(--black);
-    font-weight: 900;
-    font-size: clamp(54px, 9vw, 116px);
-    line-height: 0.95;
-    letter-spacing: -0.035em;
+    font-family: var(--grotesk);
+    font-weight: 800;
+    font-size: clamp(54px, 9vw, 112px);
+    line-height: 0.98;
+    letter-spacing: -0.04em;
     margin: 18px 0 22px;
   }
-  .lede { max-width: 640px; margin: 0 auto; color: #c9c0e0; font-size: 19px; }
-  .hero > .caps, .lede, h1 { text-shadow: 0 0 6px var(--void), 0 0 18px var(--void), 0 0 36px var(--void); }
+  .lede { max-width: 640px; margin: 0 auto; color: var(--soft); font-size: 19px; }
+  .lede b { color: var(--text); font-weight: 600; }
   .actions { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin: 38px 0 14px; }
-  .btn {
+
+  /* Buttons and actions: flat; hovered or focused, they invert to
+     off-white and the backdrop's dithered glow comes up around them. */
+  .btn, .action {
     position: relative;
     display: inline-flex;
     flex-direction: column;
     align-items: flex-start;
-    min-width: 270px;
-    padding: 16px 22px;
-    border-radius: 6px;
+    padding: 16px 52px 16px 22px;
+    border-radius: 4px;
     text-decoration: none;
-    transition: transform 0.18s cubic-bezier(.3,1.6,.5,1), box-shadow 0.18s;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+    transition: background 0.16s, color 0.16s, border-color 0.16s;
   }
-  .btn b { font-family: var(--black); font-weight: 800; font-size: 18px; text-transform: uppercase; letter-spacing: 0.01em; }
-  .btn span { font-size: 14px; opacity: 0.72; }
-  .btn.primary { background: var(--lime); color: var(--ink); box-shadow: 0 0 0 var(--purple); }
-  .btn.primary:hover, .btn.primary:focus-visible { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--purple); }
-  .btn.plain { background: rgba(16, 12, 24, 0.9); color: var(--text); border: 1.5px solid var(--line); }
-  .btn.plain:hover, .btn.plain:focus-visible { transform: translate(-2px, -2px); border-color: var(--lavender); box-shadow: 6px 6px 0 var(--lavender); }
-  .btn::after {
-    content: "\25B6";
+  .btn { min-width: 270px; text-align: left; }
+  .btn.primary, .action.primary { border-color: rgba(240, 239, 234, 0.5); }
+  .btn b, .action b { font-family: var(--black); font-weight: 800; font-size: 18px; text-transform: uppercase; letter-spacing: 0.01em; }
+  .btn span, .action span { font-size: 14px; color: var(--dim); transition: color 0.16s; }
+  .btn::after, .action::after {
+    content: "";
     position: absolute;
     right: 22px;
     top: 50%;
     transform: translateY(-50%);
-    font-size: 12px;
-    opacity: 0.45;
+    border: 7px solid transparent;
+    border-left: 10px solid var(--dim);
+    border-right: 0;
+    transition: border-color 0.16s;
   }
+  .btn.primary::after, .action.primary::after { border-left-color: var(--lime); }
+  .btn:hover, .btn:focus-visible, .action:hover, .action:focus-visible {
+    background: var(--text);
+    color: var(--ink);
+    border-color: var(--text);
+    outline: none;
+  }
+  .btn:hover span, .btn:focus-visible span, .action:hover span, .action:focus-visible span { color: rgba(10, 10, 11, 0.7); }
+  .btn:hover::after, .btn:focus-visible::after, .action:hover::after, .action:focus-visible::after { border-left-color: var(--ink); }
 
   /* ---------------------------------------- the app's widgets, in HTML */
   .panel {
-    background: rgba(16, 12, 24, 0.94);
+    background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 4px;
     padding: 28px;
   }
   .panel p { color: var(--text); margin: 14px 0 4px; }
@@ -138,68 +149,62 @@
     font-family: var(--black);
     font-weight: 900;
     font-size: 40px;
-    border: 1.5px solid var(--lavender);
-    border-radius: 8px;
+    border: 1px solid rgba(240, 239, 234, 0.35);
+    border-radius: 4px;
     background: var(--panel-hi);
   }
-  .code i:empty { border-color: var(--line); background: var(--void); }
-  .code i.next { border: 2.5px solid var(--lime); position: relative; }
+  .code i:empty { border-color: var(--line); background: var(--panel); }
+  .code i.next { border: 1.5px solid var(--text); position: relative; }
+  /* The caret breathes: its pixels come and go in an ordered dither. */
   .code i.next::after {
     content: "";
     position: absolute;
     bottom: 14px;
-    width: 24px;
-    height: 4px;
+    width: 26px;
+    height: 8px;
     background: var(--lime);
-    animation: blink 1s steps(1) infinite;
+    animation: breathe 1.4s steps(1) infinite;
   }
-  @keyframes blink { 60% { opacity: 0; } }
+  @keyframes breathe {
+    0%, 100% { background: var(--lime); }
+    20%, 80% { background: conic-gradient(var(--lime) 25%, transparent 0 50%, var(--lime) 0 75%, transparent 0) 0 0 / 4px 4px; }
+    35%, 65% { background: conic-gradient(var(--lime) 25%, transparent 0) 0 0 / 4px 4px; }
+    50% { background: transparent; }
+  }
   .code.shake { animation: shake 0.45s; }
   @keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
-  .action {
-    margin-top: 20px;
-    padding: 16px 22px;
-    border-radius: 6px;
-    background: var(--lime);
-    color: var(--ink);
-    display: flex;
-    flex-direction: column;
-    cursor: pointer;
-    transition: transform 0.18s cubic-bezier(.3,1.6,.5,1), box-shadow 0.18s;
-  }
-  .action b { font-family: var(--black); font-weight: 800; font-size: 18px; text-transform: uppercase; }
-  .action span { font-size: 14px; opacity: 0.7; }
-  .action:hover, .action:focus-visible { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--purple); outline: none; }
+  .action { display: flex; margin-top: 20px; cursor: pointer; }
   .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 22px; max-width: 330px; }
   .pad span {
     height: 54px;
     display: grid;
     place-items: center;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--void);
+    border-radius: 4px;
+    background: var(--panel);
     font-family: var(--black);
     font-weight: 800;
     font-size: 22px;
-    transition: background 0.12s, color 0.12s;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
   }
-  .pad span.s { font-family: var(--mono); font-size: 14px; background: var(--panel); }
-  .pad span.on { background: var(--lavender); color: var(--ink); }
+  .pad span.s { font-family: var(--mono); font-size: 14px; color: var(--soft); }
+  .pad span.on { background: var(--text); border-color: var(--text); color: var(--ink); }
+  .pad span.s.on:last-child { background: var(--lime); border-color: var(--lime); }
   .sections { display: grid; gap: 6px; }
   .sections div {
     display: grid;
     grid-template-columns: 40px 1fr;
     padding: 10px 14px;
-    border-radius: 6px;
-    background: rgba(16, 12, 24, 0.85);
+    border-radius: 4px;
     cursor: default;
-    transition: background 0.18s, color 0.18s;
+    transition: background 0.16s, color 0.16s;
   }
-  .sections em { grid-row: span 2; font-style: normal; font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; color: var(--dim); padding-top: 5px; }
+  .sections em { grid-row: span 2; font-style: normal; font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; color: var(--mute); padding-top: 5px; }
   .sections b { font-size: 17px; }
   .sections span { font-size: 13.5px; color: var(--dim); }
-  .sections div.on, .sections div:hover, .sections div:focus-visible { background: var(--lavender); color: var(--ink); outline: none; }
-  .sections div.on em, .sections div.on span, .sections div:hover em, .sections div:hover span { color: rgba(11, 6, 20, 0.7); }
+  .sections div:hover { background: var(--panel); }
+  .sections div.on, .sections div:focus-visible { background: var(--text); color: var(--ink); outline: none; }
+  .sections div.on em, .sections div.on span, .sections div:focus-visible em, .sections div:focus-visible span { color: rgba(10, 10, 11, 0.65); }
 
   /* --------------------------------------------------------- numbers */
   .numbers {
@@ -209,10 +214,12 @@
     margin: 90px 0 30px;
   }
   .fact {
-    background: rgba(16, 12, 24, 0.92);
+    background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 18px 20px;
+    text-align: left;
+    transition: border-color 0.16s;
   }
   .fact strong {
     display: block;
@@ -224,16 +231,17 @@
     margin-top: 6px;
   }
   .fact p { margin: 4px 0 0; color: var(--dim); font-size: 14px; }
+  .fact:hover { border-color: var(--text); }
   .note { color: var(--dim); font-size: 14px; }
 
   /* -------------------------------------------------------- sections */
   section { padding: 90px 0 20px; }
   h2 {
-    font-family: var(--black);
-    font-weight: 900;
+    font-family: var(--grotesk);
+    font-weight: 800;
     font-size: clamp(38px, 5vw, 60px);
     line-height: 1;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.035em;
     margin: 12px 0 18px;
   }
   .split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 50px; align-items: center; }
@@ -241,15 +249,15 @@
   .split.flip > :first-child { order: 2; }
   .split p { color: var(--dim); }
   .split ul { padding-left: 0; list-style: none; }
-  .split li { padding: 10px 0 10px 28px; position: relative; border-top: 1px solid var(--line); }
+  .split li { padding: 10px 0 10px 26px; position: relative; border-top: 1px solid var(--line); color: var(--dim); }
   .split li::before {
     content: "";
     position: absolute;
     left: 4px;
-    top: 19px;
-    width: 9px;
-    height: 9px;
-    background: var(--lime);
+    top: 20px;
+    width: 6px;
+    height: 6px;
+    background: var(--text);
   }
   .split li b { color: var(--text); }
 
@@ -260,23 +268,24 @@
     margin-top: 30px;
   }
   .card {
-    background: rgba(16, 12, 24, 0.92);
+    background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 4px;
     padding: 24px;
-    transition: transform 0.2s cubic-bezier(.3,1.6,.5,1), background 0.2s, box-shadow 0.2s;
+    transition: border-color 0.16s;
   }
-  .card:hover { transform: translate(-3px, -3px); background: var(--lavender); color: var(--ink); box-shadow: 8px 8px 0 var(--lime); }
-  .card:hover p, .card:hover .caps { color: rgba(11, 6, 20, 0.7); }
+  .card:hover { border-color: var(--text); }
+  .card:hover .caps { color: var(--lime); }
   .card h3 { font-family: var(--black); font-weight: 900; font-size: 26px; letter-spacing: -0.02em; margin: 12px 0 8px; text-transform: uppercase; }
   .card p { margin: 0; color: var(--dim); font-size: 15.5px; }
 
   .steps { counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 30px; }
-  .step { border-top: 2px solid var(--lime); padding-top: 16px; }
-  .step::before { counter-increment: step; content: "0" counter(step); font-family: var(--mono); color: var(--lime); font-size: 13px; letter-spacing: 0.18em; }
+  .step { border-top: 1px solid var(--line); padding-top: 16px; }
+  .step::before { counter-increment: step; content: "0" counter(step); font-family: var(--mono); color: var(--mute); font-size: 13px; letter-spacing: 0.18em; transition: color 0.16s; }
+  .step:hover::before { color: var(--lime); }
   .step h3 { font-size: 22px; margin: 8px 0 6px; }
   .step p { color: var(--dim); margin: 0; font-size: 15.5px; }
-  code { font-family: var(--mono); font-size: 0.88em; background: var(--panel-hi); padding: 2px 6px; border-radius: 4px; }
+  code { font-family: var(--mono); font-size: 0.88em; background: var(--panel-hi); padding: 2px 6px; border-radius: 3px; }
 
   .cta { text-align: center; padding: 120px 0 60px; }
 
@@ -286,7 +295,7 @@
     padding: 28px 0 40px;
     color: var(--dim);
     font-size: 14px;
-    background: rgba(6, 4, 9, 0.85);
+    background: var(--void);
   }
   footer .wrap { display: flex; justify-content: space-between; gap: 30px; flex-wrap: wrap; }
 
@@ -317,7 +326,7 @@
 
 <main id="top">
   <div class="wrap hero">
-    <div class="caps lime">Game streaming &middot; built on Kyber</div>
+    <div class="caps">Game streaming &middot; built on Kyber</div>
     <h1>Let there be <em class="g">light</em>.</h1>
     <p class="lede">One app to share your PC or play on another. Pick <b>Host</b> or <b>Join</b>, pair once with a 6-digit code, and drive everything from the couch with a gamepad.</p>
     <div class="actions">
@@ -338,7 +347,7 @@
   <section id="host">
     <div class="wrap split">
       <div>
-        <div class="caps lime">01 &middot; Host</div>
+        <div class="caps">01 &middot; Host</div>
         <h2>Share this <em class="g">PC</em>.</h2>
         <p>Two panels, two jobs. Start hosting, and invite a device with a code. No addresses, user names or passwords to read out.</p>
         <ul>
@@ -360,7 +369,7 @@
   <section id="join">
     <div class="wrap split flip">
       <div>
-        <div class="caps lime">02 &middot; Join</div>
+        <div class="caps">02 &middot; Join</div>
         <h2>Type the <em class="g">code</em>.</h2>
         <p>PCs running Godrays appear on their own. Pick one, type the six digits it shows, and you are paired: the sign-in is handed over and the host's certificate pinned, so nothing can pretend to be it.</p>
         <ul>
@@ -370,7 +379,7 @@
         </ul>
       </div>
       <div class="panel" aria-label="Type the code">
-        <div class="caps lime">Pair with living-room-pc</div>
+        <div class="caps">Pair with living-room-pc</div>
         <div class="code typing" id="typed"><i></i><i></i><i></i><b></b><i></i><i></i><i></i></div>
         <div class="pad" id="pad">
           <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
@@ -382,7 +391,7 @@
 
   <section id="latency">
     <div class="wrap">
-      <div class="caps lime">03 &middot; Measured, not promised</div>
+      <div class="caps">03 &middot; Measured, not promised</div>
       <h2>Every <em class="g">millisecond</em>, counted.</h2>
       <div class="grid">
         <div class="card"><div class="caps">Pipeline</div><h3>Per stage</h3><p>Kyber's own timestamps for every frame: encode, network, decode and render, live over the stream.</p></div>
@@ -398,7 +407,7 @@
   <section>
     <div class="wrap split">
       <div>
-        <div class="caps lime">04 &middot; Settings</div>
+        <div class="caps">04 &middot; Settings</div>
         <h2>Clear <em class="g">choices</em>.</h2>
         <p>Six sections: Picture, Network, Controls, Hosting, Latency and App. Every setting says in one line what it does, and the full story sits under the list.</p>
       </div>
@@ -415,7 +424,7 @@
 
   <section>
     <div class="wrap">
-      <div class="caps lime">05 &middot; Get going</div>
+      <div class="caps">05 &middot; Get going</div>
       <h2>Three <em class="g">steps</em>.</h2>
       <div class="steps">
         <div class="step"><h3>Run it on both PCs</h3><p>Download <code>godrays.exe</code>. On first start it offers to install Kyber (Windows asks for permission once).</p></div>
@@ -442,10 +451,13 @@
 </footer>
 
 <script>
-// The launcher's backdrop (src/fx.rs, "rays" mode) ported to WebGL2:
-// light shafts from above the page, sampled on a coarse grid and reduced to
-// four colours with an ordered Bayer dither, each cell drawn as a dot. The
-// light follows the pointer, as it follows the selection in the app.
+// The launcher's backdrop (src/fx.rs, "rays" and "edge") ported to WebGL2,
+// in one pass: light shafts from above the page, reduced to a few greys by
+// an 8 x 8 ordered (Bayer) dither on a grid of square pixels, with single
+// accent motes drifting down. It stays calm behind text, and draws the
+// dithered glow around the hovered or focused element, as the launcher
+// does around the selected card. The light follows that element too, and
+// wanders when nothing moves. It always moves: the backdrop is the brand.
 (() => {
   const canvas = document.getElementById("rays");
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
@@ -457,19 +469,26 @@ void main() { gl_Position = vec4(corners[gl_VertexID], 0.0, 1.0); }`;
 
   const fragment = `#version 300 es
 precision highp float;
-uniform vec4 u_rect;
+uniform vec2 u_size;      // canvas pixels
 uniform float u_time;
-uniform float u_cell;
-uniform vec2 u_light;
+uniform float u_cell;     // cell size in pixels
+uniform vec2 u_light;     // light position, uv, y down
 uniform float u_strength;
+uniform vec4 u_quiet[8];  // calm rectangles, pixels, y up: x0, y0, x1, y1
+uniform int u_quiet_n;
+uniform float u_feather;
+uniform vec4 u_focus;     // glowing rectangle, pixels, y up
+uniform vec3 u_glow;      // margin px, corner radius px, intensity
 uniform vec3 u_c0;
 uniform vec3 u_c1;
 uniform vec3 u_c2;
 uniform vec3 u_c3;
+uniform vec3 u_accent;
 out vec4 out_color;
 
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 
 float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -483,41 +502,78 @@ float noise(vec2 p) {
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-float dot_mask(vec2 frag, vec2 cell, float radius) {
-    vec2 local = frag / u_cell - cell - 0.5;
-    float edge = 1.5 / u_cell;
-    return 1.0 - smoothstep(radius - edge, radius + edge, length(local));
+float pixel(vec2 frag) {
+    float gutter = u_cell >= 3.0 ? max(1.0, floor(u_cell * 0.25)) : 0.0;
+    vec2 f = fract(frag / u_cell) * u_cell;
+    return step(gutter, f.x) * step(gutter, f.y);
+}
+float box(vec2 p, vec2 half_size, float radius) {
+    vec2 q = abs(p) - half_size + radius;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+float quiet(vec2 p) {
+    float q = 0.0;
+    for (int i = 0; i < 8; i++) {
+        if (i >= u_quiet_n) break;
+        vec4 r = u_quiet[i];
+        float d = box(p - (r.xy + r.zw) * 0.5, (r.zw - r.xy) * 0.5, 0.0);
+        q = max(q, 1.0 - smoothstep(0.0, u_feather, d));
+    }
+    return q;
 }
 
 void main() {
-    vec2 frag = gl_FragCoord.xy - u_rect.xy;
+    vec2 frag = gl_FragCoord.xy;
     vec2 cell = floor(frag / u_cell);
-    vec2 uv = (cell + 0.5) * u_cell / u_rect.zw;
+    vec2 centre = (cell + 0.5) * u_cell;
+    float th = bayer8(cell);
+    vec2 uv = centre / u_size;
     uv.y = 1.0 - uv.y;
-    float aspect = u_rect.z / u_rect.w;
+    float aspect = u_size.x / u_size.y;
 
     vec2 d = uv - u_light;
     d.x *= aspect;
     float dist = length(d);
     float ang = atan(d.x, d.y);
     float t = u_time;
-    float shafts = noise(vec2(ang * 6.0, t * 0.22)) * 0.65
-                 + noise(vec2(ang * 17.0 + 4.0, t * 0.37 + 9.0)) * 0.35;
-    shafts = pow(shafts, 2.4) * 2.2;
-    float fall = exp(-dist * 1.15);
-    float core = exp(-dist * 5.5);
-    float dust = noise(uv * vec2(aspect, 1.0) * 7.0 + vec2(t * 0.03, -t * 0.07));
-    dust = smoothstep(0.72, 1.0, dust) * 0.5 * fall;
-    float light = (shafts * fall * 0.85 + core * 1.1 + dust) * u_strength;
-    vec2 v = (uv - vec2(0.5, 0.45)) * vec2(aspect, 1.0);
-    light *= smoothstep(1.35, 0.25, length(v));
+    float shafts = noise(vec2(ang * 7.0, t * 0.18)) * 0.6
+                 + noise(vec2(ang * 19.0 + 4.0, t * 0.31 + 9.0)) * 0.3
+                 + noise(vec2(ang * 43.0 + 2.0, t * 0.47 + 3.0)) * 0.1;
+    shafts = smoothstep(0.38, 0.82, shafts);
+    float fall = exp(-dist * 1.3);
+    float core = exp(-dist * 4.2);
+    float light = (shafts * fall * 0.95 + core * 0.8) * u_strength;
+    vec2 v = (uv - vec2(0.5, 0.4)) * vec2(aspect, 1.0);
+    light *= smoothstep(1.3, 0.2, length(v));
+    float calm = quiet(centre);
+    light *= 1.0 - 0.8 * calm;
 
-    float level = floor(clamp(light * 3.4 + bayer4(cell) - 0.5, 0.0, 3.0));
-    vec3 dotc = level < 1.5 ? u_c1 : (level < 2.5 ? u_c2 : u_c3);
-    float radius = level < 0.5 ? 0.0 : 0.22 + 0.075 * level;
-    float m = dot_mask(frag, cell, radius);
-    vec3 base = u_c0 + u_c1 * 0.35 * clamp(core * 1.5 + shafts * fall * 0.35, 0.0, 1.0) * u_strength;
-    out_color = vec4(mix(base, dotc, m), 1.0);
+    float level = clamp(light, 0.0, 0.999) * 3.0;
+    float tone = floor(level) + (fract(level) > th ? 1.0 : 0.0);
+    vec3 c = tone < 0.5 ? u_c0 + vec3(0.016) : (tone < 1.5 ? u_c1 : (tone < 2.5 ? u_c2 : u_c3));
+    float mote = hash(vec2(cell.x, cell.y + floor(t * 2.5)) * 0.0137);
+    if (mote > 1.0 - 0.014 * light * light) c = u_accent;
+
+    // The glow around the focused element: outside it only.
+    if (u_glow.z > 0.01) {
+        vec2 p = centre - (u_focus.xy + u_focus.zw) * 0.5;
+        float e = box(p, (u_focus.zw - u_focus.xy) * 0.5, u_glow.y);
+        if (e > 0.5 && e < u_glow.x) {
+            float g = 1.0 - e / u_glow.x;
+            float gv = pow(g, 1.6) * u_glow.z * 2.1;
+            float gt = floor(gv) + (fract(gv) > th ? 1.0 : 0.0);
+            if (gt > 0.5) {
+                c = gt < 1.5 ? u_c2 : u_c3;
+                vec2 half_size = (u_focus.zw - u_focus.xy) * 0.5;
+                float a = atan(p.y / max(half_size.y, 1.0), p.x / max(half_size.x, 1.0));
+                float arc = smoothstep(0.88, 1.0, 0.5 + 0.5 * cos(a - t * 0.9));
+                if (arc * g * u_glow.z > th * 0.9 + 0.2) c = u_accent;
+            }
+        }
+    }
+
+    vec3 base = u_c0 + u_c1 * 0.4 * clamp(core * 1.2, 0.0, 1.0) * u_strength;
+    out_color = vec4(mix(base, c, pixel(frag)), 1.0);
 }`;
 
   const compile = (type, source) => {
@@ -543,71 +599,116 @@ void main() {
 
   const at = (name) => gl.getUniformLocation(program, name);
   const u = {
-    rect: at("u_rect"), time: at("u_time"), cell: at("u_cell"),
+    size: at("u_size"), time: at("u_time"), cell: at("u_cell"),
     light: at("u_light"), strength: at("u_strength"),
+    quiet: at("u_quiet[0]") || at("u_quiet"), quietN: at("u_quiet_n"), feather: at("u_feather"),
+    focus: at("u_focus"), glow: at("u_glow"),
   };
-  // VOID, PURPLE_DEEP, LAVENDER, LIME: the launcher's palette.
-  const palette = [[0x06, 0x04, 0x09], [0x2b, 0x12, 0x5e], [0xb7, 0x94, 0xff], [0xc8, 0xff, 0x3d]];
+  // VOID and the light's three greys (the darkest with a hint of violet),
+  // and the accent: the launcher's palette.
+  const palette = [[0x08, 0x08, 0x0a], [0x17, 0x14, 0x1d], [0x3a, 0x3a, 0x3f], [0x9c, 0x9c, 0x98]];
   ["u_c0", "u_c1", "u_c2", "u_c3"].forEach((name, i) =>
     gl.uniform3f(at(name), ...palette[i].map((c) => c / 255)));
+  gl.uniform3f(at("u_accent"), 0xc8 / 255, 0xff / 255, 0x3d / 255);
 
   // As in the launcher, the light leans towards whatever is selected: here
   // the hovered or focused button, card or key, else the pointer. With
   // nothing to follow (a phone, an idle mouse) it wanders slowly.
   const selectable = ".btn, .card, .fact, .step, .action, .sections div, .pad span, .code, nav a";
+  // Elements whose glow would be lost behind their own light fill.
+  const glowing = ".btn, .card, .fact, .action, .sections div";
   let pointerX = null;
   let pointerAt = -1e9;
-  let focusX = null;
-  const centre = (el) => {
-    const r = el.getBoundingClientRect();
-    return (r.left + r.width / 2) / innerWidth;
-  };
+  let focusEl = null;
   addEventListener("pointermove", (e) => {
     pointerX = e.clientX / innerWidth;
     pointerAt = performance.now();
-    const el = e.target.closest && e.target.closest(selectable);
-    focusX = el ? centre(el) : null;
+    focusEl = (e.target.closest && e.target.closest(selectable)) || null;
   }, { passive: true });
   addEventListener("focusin", (e) => {
     const el = e.target.closest && e.target.closest(selectable);
-    if (el) { focusX = centre(el); pointerAt = performance.now(); }
+    if (el) { focusEl = el; pointerAt = performance.now(); }
   });
+  addEventListener("focusout", () => { focusEl = null; });
 
+  // Text set straight on the backdrop: the light keeps calm behind it.
+  const quietEls = [...document.querySelectorAll("h1, h2, .lede, .hero > .caps, .split > div:not(.panel):not(.sections) > p, .split ul, .note")];
+  const quiet = new Float32Array(32);
+
+  let dpr = 1;
   const resize = () => {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform1f(u.cell, Math.max(2, Math.round(6 * dpr)));
-    return dpr;
+    gl.uniform2f(u.size, canvas.width, canvas.height);
+    gl.uniform1f(u.cell, Math.max(2, Math.round(4 * dpr)));
+    gl.uniform1f(u.feather, 36 * dpr);
   };
   resize();
   addEventListener("resize", resize);
 
+  // A rectangle in canvas pixels, y up.
+  const toCanvas = (r, out, i) => {
+    out[i] = r.left * dpr;
+    out[i + 1] = (innerHeight - r.bottom) * dpr;
+    out[i + 2] = r.right * dpr;
+    out[i + 3] = (innerHeight - r.top) * dpr;
+  };
+
   const light = [0.5, -0.16];
   let strength = 0.9;
+  let glow = 0;
+  const glowRect = new Float32Array(4);
   let last = performance.now();
   const start = last;
   let visible = true;
-  document.addEventListener("visibilitychange", () => { visible = !document.hidden; if (visible) requestAnimationFrame(frame); });
+  document.addEventListener("visibilitychange", () => {
+    visible = !document.hidden;
+    if (visible) { last = performance.now(); requestAnimationFrame(frame); }
+  });
 
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     const seconds = (now - start) / 1000;
     const idle = now - pointerAt > 4000;
-    const x = idle || pointerX === null
-      ? 0.5 + 0.38 * Math.sin(seconds * 0.23) * Math.cos(seconds * 0.071)
-      : (focusX ?? pointerX);
+    let x;
+    if (focusEl && !idle) {
+      const r = focusEl.getBoundingClientRect();
+      x = (r.left + r.width / 2) / innerWidth;
+    } else {
+      x = idle || pointerX === null
+        ? 0.5 + 0.38 * Math.sin(seconds * 0.23) * Math.cos(seconds * 0.071)
+        : pointerX;
+    }
     const target = 0.5 + (x - 0.5) * 0.75;
     light[0] += (target - light[0]) * (1 - Math.exp(-dt * 2.5));
     // Full light at the top of the page, dimmer where there is text to read.
-    const wanted = 0.9 - 0.4 * Math.min(scrollY / innerHeight, 1);
+    const wanted = 0.9 - 0.35 * Math.min(scrollY / innerHeight, 1);
     strength += (wanted - strength) * (1 - Math.exp(-dt * 4));
-    gl.uniform4f(u.rect, 0, 0, canvas.width, canvas.height);
+
+    // The glow comes up, in Bayer order, around the focused element.
+    const glowEl = focusEl && focusEl.matches(glowing) ? focusEl : null;
+    if (glowEl) toCanvas(glowEl.getBoundingClientRect(), glowRect, 0);
+    glow += ((glowEl ? 1 : 0) - glow) * (1 - Math.exp(-dt * 9));
+
+    let n = 0;
+    for (const el of quietEls) {
+      if (n === 8) break;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight || r.width === 0) continue;
+      toCanvas(r, quiet, n * 4);
+      n++;
+    }
+
     gl.uniform1f(u.time, seconds);
     gl.uniform2f(u.light, light[0], light[1]);
     gl.uniform1f(u.strength, strength);
+    gl.uniform4fv(u.quiet, quiet);
+    gl.uniform1i(u.quietN, n);
+    gl.uniform4fv(u.focus, glowRect);
+    gl.uniform3f(u.glow, 18 * dpr, 4 * dpr, glow);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (visible) requestAnimationFrame(frame);
   }
