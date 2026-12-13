@@ -212,7 +212,7 @@ impl App {
         let left = ((ui.available_width() - width) * 0.5).max(0.0);
         ui.add_space(((ui.available_height() - ui::HERO.y - 150.0) * 0.4).max(8.0));
         ui.vertical_centered(|ui| {
-            ui::caps(ui, "Game streaming \u{b7} built on Kyber", ui::LIME);
+            ui::caps(ui, "Game streaming \u{b7} built on Kyber", ui::DIM);
             ui::headline(ui, "Let there be *light*.", 62.0);
         });
         ui.add_space(30.0);
@@ -706,9 +706,9 @@ impl App {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         egui::Frame::new()
-                            .fill(ui::PANEL.gamma_multiply(0.94))
+                            .fill(ui::PANEL)
                             .stroke(Stroke::new(1.0, ui::LINE))
-                            .corner_radius(10.0)
+                            .corner_radius(4.0)
                             .inner_margin(Margin::same(22))
                             .show(ui, |ui| {
                                 ui.set_width(half - 44.0);
@@ -824,7 +824,7 @@ impl App {
                     fact_width,
                     "Priority",
                     if self.config.hosting.boost { "Ahead of games" } else { "Normal" },
-                    if self.config.hosting.boost { ui::LIME } else { ui::DIM },
+                    if self.config.hosting.boost { ui::TEXT } else { ui::DIM },
                 );
                 ui::fact(
                     ui,
@@ -854,7 +854,7 @@ impl App {
                 egui::Frame::new()
                     .fill(ui::PANEL)
                     .stroke(Stroke::new(1.0, ui::ERR))
-                    .corner_radius(10.0)
+                    .corner_radius(4.0)
                     .inner_margin(Margin::same(12))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -1010,7 +1010,7 @@ impl App {
 
         centered(ui, 760.0, |ui| {
             ui.add_space(ui.available_height() * 0.12);
-            ui::caps(ui, "First start", ui::LIME);
+            ui::caps(ui, "First start", ui::DIM);
             ui::headline(ui, "Let's get you *set up*.", 52.0);
             ui.add_space(4.0);
             ui.label(
@@ -1030,7 +1030,7 @@ impl App {
             ] {
                 ui.horizontal_top(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(14.0, 20.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 3.5, ui::ACCENT2);
+                    ui.painter().rect_filled(egui::Rect::from_center_size(dot.center(), vec2(5.0, 5.0)), 0.0, ui::TEXT);
                     ui.label(RichText::new(line).color(ui::DIM).size(15.0));
                 });
             }
@@ -1054,7 +1054,8 @@ impl App {
                     );
                 }
                 Some(SetupStage::Installing) => {
-                    ui::progress_bar(ui, 1.0);
+                    // No progress to report: a sweep says it is working.
+                    ui::scan_bar(ui, ui.available_width().min(560.0));
                     ui.label(
                         RichText::new(
                             "Installing. Approve the Windows permission prompt to continue.",

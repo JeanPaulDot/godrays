@@ -360,13 +360,13 @@ impl App {
                 egui::Frame::new()
                     .fill(ui::PANEL)
                     .stroke(Stroke::new(1.0, ui::LINE))
-                    .corner_radius(10.0)
+                    .corner_radius(6.0)
                     .inner_margin(Margin::same(36)),
             )
             .show(ctx, |ui| {
                 ui.set_width(520.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(ui::caps_job(&format!("Pair with {name}"), 12.5, ui::LIME));
+                    ui.label(ui::caps_job(&format!("Pair with {name}"), 12.5, ui::DIM));
                     ui.add_space(2.0);
                     ui::headline(ui, "Type the *code*.", 40.0);
                     ui.label(
@@ -380,7 +380,7 @@ impl App {
                     ui::code_boxes(ui, &digits, CODE_LEN, vec2(56.0, 72.0), !checking, shake);
                     ui.add_space(12.0);
                     let (line, colour) = match (&error, checking) {
-                        (_, true) => ("Checking the code...".to_owned(), ui::LAVENDER),
+                        (_, true) => ("Checking the code...".to_owned(), ui::SOFT),
                         (Some(error), false) => (error.clone(), ui::ERR),
                         (None, false) => (
                             "Type the digits, or use the pad \u{b7} B deletes \u{b7} Esc cancels".to_owned(),
@@ -388,6 +388,10 @@ impl App {
                         ),
                     };
                     ui.label(RichText::new(line).color(colour).size(14.5));
+                    if checking {
+                        ui.add_space(6.0);
+                        ui::scan_bar(ui, 240.0);
+                    }
                     ui.add_space(16.0);
                     let key_size = vec2(104.0, 54.0);
                     ui.allocate_ui(vec2(key_size.x * 3.0 + 16.0, key_size.y * 4.0 + 24.0), |ui| {
