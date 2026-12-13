@@ -121,8 +121,9 @@ impl App {
             fingerprint,
             hosting: server.map(Server::state) == Some(ServerState::Ready),
             players: server.map_or(0, Server::clients),
-            codec: self.config.hosting.best_codec,
+            codec: self.config.hosting.codec_hint(),
             best_latency_ms: self.config.hosting.best_latency_ms,
+            yuv444: self.config.hosting.chroma == crate::config::Chroma::Sharp,
         }
     }
 
@@ -486,6 +487,7 @@ impl App {
         host.agent_port = target.agent_port;
         host.agent_id = welcome.client_id.clone();
         host.codec_hint = welcome.codec;
+        host.yuv444_hint = welcome.yuv444;
         if let Err(error) = secrets::set(host.id, &welcome.password)
             .and_then(|()| secrets::set_named(&agent_secret_name(host.id), &welcome.client_secret))
         {
@@ -527,6 +529,10 @@ impl App {
                         if let Some(host) = self.config.host_mut(host_id) {
                             if status.codec.is_some() && host.codec_hint != status.codec {
                                 host.codec_hint = status.codec;
+                                changed = true;
+                            }
+                            if host.yuv444_hint != status.yuv444 {
+                                host.yuv444_hint = status.yuv444;
                                 changed = true;
                             }
                         }

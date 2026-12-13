@@ -340,6 +340,13 @@ impl App {
             )
             .help("Shows the beacon strip for 20 seconds. Stream this screen with another app on this PC (Moonlight with Sunshine, for example): the same on-screen measurement, for a fair comparison."),
             Row::new(
+                SRow::LabSharpness,
+                RowKind::Action,
+                "Measure sharpness",
+                last(|r| r.sharpness.is_some()),
+            )
+            .help("Streams a moving test card (small text, coloured text, fine lines) to this PC with each colour setting, Fast and Sharp, and compares what arrives with the original, pixel by pixel. Reported as PSNR: higher is closer, and +6 dB is four times less error. About 30 seconds."),
+            Row::new(
                 SRow::LiveStats,
                 RowKind::Toggle(!self.config.hide_stats),
                 "Latency stats over the stream",
@@ -388,6 +395,13 @@ impl App {
             }
             SRow::LabFastest if accept => {
                 self.start_lab(Plan::FindFastest, Purpose::PickEncoder, ctx)
+            }
+            SRow::LabSharpness if accept => {
+                let plan = Plan::Sharpness {
+                    encoder: self.config.hosting.encoder_or_default(),
+                    pictures: lab::colour_pictures(&self.config.hosting),
+                };
+                self.start_lab(plan, Purpose::Show, ctx);
             }
             SRow::LabOther if accept => self.start_lab(
                 Plan::OtherApp {

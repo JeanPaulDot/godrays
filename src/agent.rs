@@ -171,6 +171,9 @@ pub struct Welcome {
     /// Base64 device secret for later requests.
     pub client_secret: String,
     pub codec: Option<Codec>,
+    /// The host streams full 4:4:4 colour: ask for it.
+    #[serde(default)]
+    pub yuv444: bool,
 }
 
 /// What a paired client may ask about.
@@ -181,6 +184,8 @@ pub struct HostStatus {
     pub players: usize,
     pub codec: Option<Codec>,
     pub best_latency_ms: Option<f32>,
+    #[serde(default)]
+    pub yuv444: bool,
 }
 
 /// What the host shares; the UI keeps it current.
@@ -195,6 +200,7 @@ pub struct HostInfo {
     pub players: usize,
     pub codec: Option<Codec>,
     pub best_latency_ms: Option<f32>,
+    pub yuv444: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -373,6 +379,7 @@ fn host_pair(stream: &mut TcpStream, shared: &Shared, request: &Value) -> Result
         client_id: id.clone(),
         client_secret: secret,
         codec: info.codec,
+        yuv444: info.yuv444,
     };
     let body = serde_json::to_vec(&welcome).map_err(|e| e.to_string())?;
     send(
@@ -413,6 +420,7 @@ fn host_status(stream: &mut TcpStream, shared: &Shared, request: &Value) -> Resu
         players: info.players,
         codec: info.codec,
         best_latency_ms: info.best_latency_ms,
+        yuv444: info.yuv444,
     };
     let body = serde_json::to_vec(&status).map_err(|e| e.to_string())?;
     send(
@@ -506,6 +514,7 @@ mod tests {
             players: 1,
             codec: Some(Codec::Hevc),
             best_latency_ms: Some(8.4),
+            yuv444: true,
         });
         agent
     }
@@ -553,6 +562,7 @@ mod tests {
         assert_eq!(welcome.host_name, "RIG");
         assert_eq!(welcome.password, "abcd-2345-wxyz");
         assert_eq!(welcome.codec, Some(Codec::Hevc));
+        assert!(welcome.yuv444);
         assert!(agent.pairing().is_none(), "a code works once");
         let events = agent.take_events();
         assert!(events.contains(&Event::WrongCode));

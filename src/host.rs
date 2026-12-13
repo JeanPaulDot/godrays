@@ -85,10 +85,11 @@ pub fn build_server_config(
             toml::Value::String(hosting.engine.flag().to_owned()),
         );
     }
-    if hosting.encoder != Encoder::Auto {
+    let encoder = hosting.effective_encoder();
+    if encoder != Encoder::Auto {
         table(&mut root, "kyavserver").insert(
             "encoder".into(),
-            toml::Value::String(hosting.encoder.flag().to_owned()),
+            toml::Value::String(encoder.flag().to_owned()),
         );
     }
     if !hosting.encoder_options.is_empty() {

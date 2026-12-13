@@ -97,6 +97,7 @@ pub(super) enum HRow {
     Resolution,
     FrameRate,
     Encoder,
+    Colour,
     FindEncoder,
     Port,
     Boost,
@@ -487,6 +488,13 @@ impl App {
             Row::new(HRow::Encoder, RowKind::Choice, "Video encoder", hosting.encoder.label())
                 .note("Your graphics card's encoder is fastest")
                 .help("Hardware encoders are far faster than software, but must work with your drivers. If players connect and see no picture, change this, or let the test below pick."),
+            Row::new(HRow::Colour, RowKind::Choice, "Colour detail", hosting.chroma.label())
+                .note(if hosting.chroma == crate::config::Chroma::Sharp && hosting.effective_encoder() != hosting.encoder {
+                    "Sharp text \u{b7} encodes on the CPU on this GPU"
+                } else {
+                    "Sharp keeps small and coloured text crisp"
+                })
+                .help("Fast sends colour at a quarter of full resolution (4:2:0), like most streaming: coloured text and thin coloured lines smear. Sharp sends every colour pixel (4:4:4). Measured with the sharpness test on a Radeon RX 5700 XT: 8.5 times less picture error (22.1 to 31.4 dB), for about 15 ms more delay, because AMD's encoder cannot encode 4:4:4 and the CPU does it. NVIDIA and recent Intel encoders do 4:4:4 themselves. Paired devices ask for it automatically."),
             Row::new(HRow::FindEncoder, RowKind::Action, "Find the fastest encoder", test_status)
                 .note("Measures each one on this PC, about a minute")
                 .help("Streams to this same PC with each encoder and codec your graphics card offers, measures Kyber's capture-to-display time for each, and selects the fastest one that really shows a picture."),
@@ -568,6 +576,11 @@ impl App {
             }
             HRow::Encoder => {
                 self.config.hosting.encoder = self.config.hosting.encoder.step(delta);
+                self.save();
+                self.note_restart_needed();
+            }
+            HRow::Colour => {
+                self.config.hosting.chroma = self.config.hosting.chroma.step(delta);
                 self.save();
                 self.note_restart_needed();
             }

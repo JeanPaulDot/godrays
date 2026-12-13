@@ -185,6 +185,7 @@ enum SRow {
     LabMeasure,
     LabFastest,
     LabOther,
+    LabSharpness,
     LiveStats,
     UseHostCodec,
     LabResult(usize),
@@ -401,7 +402,7 @@ impl App {
                     let encoder = app.config.hosting.encoder_or_default();
                     let pictures = match args.pictures.as_deref() {
                         Some(list) => crate::lab::parse_pictures(list),
-                        None => crate::lab::sharpness_pictures(&app.config.stream),
+                        None => crate::lab::colour_pictures(&app.config.hosting),
                     };
                     crate::lab::Plan::Sharpness { encoder, pictures }
                 }
@@ -645,6 +646,9 @@ impl App {
         if settings.use_host_codec {
             if let Some(codec) = host.codec_hint {
                 settings.codec = codec;
+            }
+            if host.yuv444_hint {
+                settings.yuv444 = true;
             }
         }
         let options = LaunchOptions {
@@ -1209,6 +1213,7 @@ impl App {
             SRow::LabMeasure
             | SRow::LabFastest
             | SRow::LabOther
+            | SRow::LabSharpness
             | SRow::LiveStats
             | SRow::LabResult(_) => {
                 self.act_on_latency(row, act, ctx);

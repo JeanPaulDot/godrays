@@ -107,6 +107,11 @@ choice_enum!(Encoder {
     X264 => ("x264", "Software (x264)"),
 });
 
+choice_enum!(Chroma {
+    Fast => ("fast", "Fast \u{b7} 4:2:0"),
+    Sharp => ("sharp", "Sharp \u{b7} full 4:4:4"),
+});
+
 choice_enum!(Engine {
     Default => ("", "Kyber's default (txproto)"),
     Txproto => ("txproto", "txproto"),
@@ -270,6 +275,8 @@ pub struct Host {
     pub agent_id: String,
     /// The codec that measured fastest on the host, as it last told us.
     pub codec_hint: Option<Codec>,
+    /// The host streams full 4:4:4 colour, as it last told us.
+    pub yuv444_hint: bool,
 }
 
 impl Default for Host {
@@ -288,6 +295,7 @@ impl Default for Host {
             agent_port: 0,
             agent_id: String::new(),
             codec_hint: None,
+            yuv444_hint: false,
         }
     }
 }
@@ -344,6 +352,9 @@ pub struct Hosting {
     /// option name, value). Set by the sharpness test, not saved.
     #[serde(skip)]
     pub encoder_options: Vec<(String, String)>,
+    /// Colour detail: Sharp streams full 4:4:4 colour, which keeps small
+    /// and coloured text crisp, with an encoder that can encode it.
+    pub chroma: Chroma,
 }
 
 /// Frame-rate caps offered for hosting; 0 is the display's highest rate.
@@ -356,6 +367,25 @@ impl Hosting {
         match self.encoder {
             Encoder::Auto => Encoder::X264,
             chosen => chosen,
+        }
+    }
+
+    /// The encoder Kyber runs with. Sharp needs one that encodes 4:4:4:
+    /// NVIDIA's and Intel's do; AMD's does not (measured: it silently sends
+    /// 4:2:0), so Sharp uses x264 on the CPU there.
+    pub fn effective_encoder(&self) -> Encoder {
+        match (self.chroma, self.encoder) {
+            (Chroma::Sharp, Encoder::Nvenc | Encoder::Qsv | Encoder::X264) => self.encoder,
+            (Chroma::Sharp, _) => Encoder::X264,
+            (Chroma::Fast, encoder) => encoder,
+        }
+    }
+
+    /// The codec clients should ask for: x264 only encodes H.264.
+    pub fn codec_hint(&self) -> Option<Codec> {
+        match self.effective_encoder() {
+            Encoder::X264 if self.chroma == Chroma::Sharp => Some(Codec::H264),
+            _ => self.best_codec,
         }
     }
 }
@@ -375,6 +405,7 @@ impl Default for Hosting {
             engine: Engine::Default,
             max_fps: 60,
             encoder_options: Vec::new(),
+            chroma: Chroma::Fast,
         }
     }
 }
@@ -549,5 +580,22 @@ mod tests {
         assert_eq!(step_in(BITRATES, 12, 1), 20);
         assert_eq!(Codec::H264.step(-1), Codec::Av1);
         assert_eq!(Codec::Av1.step(1), Codec::H264);
+    }
+
+    #[test]
+    fn sharp_colour_picks_an_encoder_that_does_444() {
+        let mut hosting = Hosting {
+            encoder: Encoder::Amf,
+            best_codec: Some(Codec::Hevc),
+            ..Hosting::default()
+        };
+        assert_eq!(hosting.effective_encoder(), Encoder::Amf);
+        assert_eq!(hosting.codec_hint(), Some(Codec::Hevc));
+        hosting.chroma = Chroma::Sharp;
+        assert_eq!(hosting.effective_encoder(), Encoder::X264);
+        assert_eq!(hosting.codec_hint(), Some(Codec::H264));
+        hosting.encoder = Encoder::Nvenc;
+        assert_eq!(hosting.effective_encoder(), Encoder::Nvenc);
+        assert_eq!(hosting.codec_hint(), Some(Codec::Hevc));
     }
 }

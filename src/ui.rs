@@ -928,7 +928,11 @@ fn paint_row<T>(
     selected: bool,
 ) -> Option<RowAct> {
     let ctx = ui.ctx();
-    let painter = ui.painter_at(rect.expand(3.0));
+    // The selected row slides 6 px right: leave it room on that side.
+    let painter = ui.painter_at(Rect::from_min_max(
+        rect.min - vec2(3.0, 3.0),
+        rect.max + vec2(9.0, 3.0),
+    ));
     let focus = slide(ctx, response.id.with("focus"), selected, 0.14);
     let hover = slide(ctx, response.id.with("hover"), response.hovered(), 0.10);
     let rect = rect.translate(vec2(6.0 * ease_out(focus), 0.0));

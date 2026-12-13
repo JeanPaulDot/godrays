@@ -95,6 +95,10 @@ pub struct Picture {
     pub yuv444: bool,
     /// FFmpeg encoder options for Kyber's `video_encoder_config`.
     pub encoder_options: Vec<(String, String)>,
+    /// Another encoder than the plan's, if set.
+    pub encoder: Option<Encoder>,
+    /// Decode on the CPU in the client.
+    pub software_decode: bool,
 }
 
 /// `Summary` without the live-only fields, for saving.
@@ -334,34 +338,62 @@ pub enum Plan {
     },
 }
 
-/// The sharpness test's default comparison: Godrays 0.2.0's picture
-/// (H.264 at Kyber's 20 Mbit/s, 4:2:0) against `stream`'s.
-pub fn sharpness_pictures(stream: &StreamSettings) -> Vec<Picture> {
+/// The sharpness test's default comparison: this host's two colour
+/// settings, Fast (its encoder, 4:2:0) and Sharp (an encoder that does
+/// 4:4:4), at Kyber's default bitrate.
+pub fn colour_pictures(hosting: &Hosting) -> Vec<Picture> {
+    let sharp = Hosting {
+        chroma: crate::config::Chroma::Sharp,
+        ..hosting.clone()
+    };
+    let sharp_encoder = match sharp.effective_encoder() {
+        Encoder::Auto => Encoder::X264,
+        encoder => encoder,
+    };
     vec![
         Picture {
-            label: "H.264 20 Mbit/s 4:2:0".into(),
-            codec: Codec::H264,
+            label: "Fast 4:2:0".into(),
+            codec: hosting.best_codec.unwrap_or(Codec::H264),
             bitrate_mbps: 0,
             yuv444: false,
             encoder_options: Vec::new(),
+            encoder: Some(hosting.encoder_or_default()),
+            software_decode: false,
         },
         Picture {
-            label: "Your settings".into(),
-            codec: stream.codec,
-            bitrate_mbps: stream.bitrate_mbps,
-            yuv444: stream.yuv444,
+            label: "Sharp 4:4:4".into(),
+            codec: sharp.codec_hint().unwrap_or(Codec::H264),
+            bitrate_mbps: 0,
+            yuv444: true,
             encoder_options: Vec::new(),
+            encoder: Some(sharp_encoder),
+            software_decode: false,
         },
     ]
 }
 
 /// Picture settings from the command line: entries separated by `;`, each
-/// `codec:mbps:420|444[:option=value,...]`. Bad entries are skipped.
+/// `[encoder/]codec:mbps:420|444[:option=value,...]`; the option
+/// `decode=software` decodes on the CPU. Bad entries are skipped.
 pub fn parse_pictures(list: &str) -> Vec<Picture> {
     list.split(';')
         .filter_map(|entry| {
             let mut parts = entry.trim().splitn(4, ':');
-            let codec = match parts.next()? {
+            let first = parts.next()?;
+            let (encoder, codec) = match first.split_once('/') {
+                Some((encoder, codec)) => (
+                    Some(match encoder {
+                        "x264" => Encoder::X264,
+                        "amf" => Encoder::Amf,
+                        "nvenc" => Encoder::Nvenc,
+                        "qsv" => Encoder::Qsv,
+                        _ => return None,
+                    }),
+                    codec,
+                ),
+                None => (None, first),
+            };
+            let codec = match codec {
                 "h264" => Codec::H264,
                 "hevc" => Codec::Hevc,
                 "av1" => Codec::Av1,
@@ -369,7 +401,7 @@ pub fn parse_pictures(list: &str) -> Vec<Picture> {
             };
             let bitrate_mbps = parts.next()?.parse().ok()?;
             let yuv444 = parts.next()? == "444";
-            let encoder_options = parts
+            let mut encoder_options: Vec<(String, String)> = parts
                 .next()
                 .unwrap_or("")
                 .split(',')
@@ -378,12 +410,18 @@ pub fn parse_pictures(list: &str) -> Vec<Picture> {
                     Some((name.trim().to_owned(), value.trim().to_owned()))
                 })
                 .collect();
+            let software_decode = encoder_options
+                .iter()
+                .any(|(name, value)| name == "decode" && value == "software");
+            encoder_options.retain(|(name, _)| name != "decode");
             Some(Picture {
                 label: entry.trim().to_owned(),
                 codec,
                 bitrate_mbps,
                 yuv444,
                 encoder_options,
+                encoder,
+                software_decode,
             })
         })
         .collect()
@@ -510,7 +548,7 @@ fn run_plan(
                 results.push(run_kyber(
                     &install,
                     &client,
-                    *encoder,
+                    picture.encoder.unwrap_or(*encoder),
                     picture.codec,
                     settings,
                     8,
@@ -856,6 +894,7 @@ fn run_kyber(
         Some(p) => StreamSettings {
             bitrate_mbps: p.bitrate_mbps,
             yuv444: p.yuv444,
+            software_decode: p.software_decode,
             ..lab_settings
         },
         None => lab_settings,

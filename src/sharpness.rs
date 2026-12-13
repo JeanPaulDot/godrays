@@ -292,7 +292,7 @@ fn text(x: usize, y: usize, tile: u32, fg: [u8; 3], bg: [u8; 3]) -> [u8; 3] {
         return bg;
     }
     let glyph = h3(x / 6, y / 10, tile);
-    if glyph % 6 == 0 {
+    if glyph.is_multiple_of(6) {
         return bg; // a space between words
     }
     let bit = gy * 5 + gx;
@@ -308,11 +308,11 @@ fn text(x: usize, y: usize, tile: u32, fg: [u8; 3], bg: [u8; 3]) -> [u8; 3] {
 /// One-pixel line pairs and checkerboards.
 fn lines(lx: usize, ly: usize, tile: u32) -> [u8; 3] {
     let on = match (tile >> 4) % 5 {
-        0 => lx % 2 == 0,
-        1 => ly % 2 == 0,
-        2 => (lx + ly) % 2 == 0,
+        0 => lx.is_multiple_of(2),
+        1 => ly.is_multiple_of(2),
+        2 => (lx + ly).is_multiple_of(2),
         3 => (lx + ly) % 4 < 2,
-        _ => lx % 3 == 0,
+        _ => lx.is_multiple_of(3),
     };
     if on {
         [240; 3]

@@ -12,7 +12,18 @@ Godrays is not affiliated with the Kyber project. Where it goes next, compared w
 
 ## Run
 
-A ready-made Windows build is on the [releases page](https://github.com/JeanPaulDot/godrays/releases/latest). To build it yourself (it was built with Rust 1.93):
+Ready-made builds are on the [releases page](https://github.com/JeanPaulDot/godrays/releases/latest):
+
+| System | Download | Notes |
+|---|---|---|
+| Windows 10 / 11 | `godrays-windows-x64.zip` | Installs Kyber for you on first start |
+| macOS 11+ (Apple silicon) | `godrays-macos-arm64.zip` | Unsigned: right-click Godrays.app, *Open*, the first time |
+| macOS 11+ (Intel) | `godrays-macos-x64.zip` | As above |
+| Linux x64 (X11 or Wayland) | `godrays-linux-x64.tar.gz` | `./install.sh` adds it to your app menu |
+
+Kyber publishes Windows builds only. On macOS and Linux, build Kyber from [its source](https://gitlab.com/kyber/kyber); Godrays finds `kyclient` and `kycontroller` on your `PATH`, in `/opt/kyber/bin`, `/usr/local/bin`, `~/.local/bin` or `/Applications/Kyber.app`, or where `KYCLIENT_PATH` points. Every build is tested on all three systems by [GitHub Actions](.github/workflows/build.yml); the streaming itself has only been tried on Windows.
+
+To build it yourself (Rust 1.93 or later; on Linux, the X11/Wayland, udev and OpenSSL development packages the workflow lists):
 
 ```bash
 cargo build --release
@@ -25,7 +36,8 @@ cargo build --release
 | `--setup` | Install Kyber right away if it is missing |
 | `--fullscreen` | Start Godrays fullscreen |
 | `--find-encoder` | Measure every encoder and codec pair on this PC, print the results and exit |
-| `--lab <measure\|fastest\|other>` | Run a latency test at startup (see Latency lab) |
+| `--lab <measure\|fastest\|other\|sharpness>` | Run a test at startup (see Latency lab) |
+| `--pictures <LIST>` | With `--lab sharpness`: the picture settings to compare, `[encoder/]codec:mbps:420\|444[:option=value,...]` separated by `;` |
 | `--exit-after-lab` | With `--lab`: print the results and close when the test is done |
 | `--demo` | Sample hosts; saved settings are neither read nor written |
 
@@ -95,6 +107,7 @@ Under them, this PC's name and address, the encoder in use, the priority and the
 ![Hosting settings](docs/img/hosting-settings.png)
 
 - **Stopping is clean.** Godrays asks the server to shut down the same way Kyber's own Windows service does, so it disconnects every connected player and unplugs its virtual gamepads before exiting. Only if it has not finished after 4 seconds is it terminated.
+- **Colour detail: Fast or Sharp.** Fast sends colour at a quarter of full resolution (4:2:0), as nearly all game streaming does, and coloured text and thin coloured lines smear. Sharp sends every colour pixel (4:4:4) and paired devices ask for it automatically. NVIDIA (NVENC) and recent Intel (Quick Sync) encoders encode 4:4:4 themselves. AMD's encoder cannot: asked for 4:4:4 it silently sends 4:2:0 (measured below), so Sharp encodes with x264 on the CPU on an AMD PC.
 - **Video encoder.** Your graphics card's encoder (NVENC, AMF, Quick Sync) is far faster than software, but it has to work with your drivers: a wrong choice gives the other side a connection with no picture. *Find the fastest encoder* streams to this same PC with every encoder and codec pair the card offers, measures each, and selects the fastest one that really shows a picture.
 - Changing the hosting password, or *Un-pair all devices*, un-pairs every device.
 - **Stream ahead of games** (on by default) gives Kyber's capture and encode processes REALTIME GPU scheduling priority, falling back to HIGH if Windows refuses, plus high CPU priority. With the GPU at full load it made encoding 20% faster and cut the worst-case delay by 12 ms in our measurements; HIGH alone made no difference.
@@ -124,6 +137,22 @@ Per Kyber's documentation, a server that is not running as the Windows service c
 | Measure Kyber on this PC | Streams this PC to itself for 8 seconds with your settings; reports both numbers |
 | Find the fastest encoder and codec | Measures each pair the graphics card offers and makes the fastest working one the hosting default (about 30 seconds) |
 | Measure another streaming app | Shows the beacon for 20 seconds while you stream this screen with another app on this PC (for example Moonlight connected to Sunshine), for a like-for-like comparison |
+| Measure sharpness | Streams a moving test card to this PC with Fast and with Sharp colour, and compares what arrives with the original pixel by pixel (about 30 seconds) |
+
+### Sharpness
+
+The test card fills the left half of the screen: a frame counter, a still band (small text, coloured text, one-pixel lines and checkerboards, ring patterns) and a band that scrolls 6 pixels a frame, like a game's camera. The test client sits borderless on the right half at the stream's exact size, so the streamed card appears there pixel for pixel. Each screenshot's streamed counter says which card it was; that card is drawn again and compared. The result is PSNR in dB: higher is closer to the original, and +6 dB means four times less error.
+
+Measured on a Radeon RX 5700 XT, 1920 × 1080 at 60 Hz, streaming to itself:
+
+| Picture | PSNR | Error | Pipeline delay |
+|---|---|---|---|
+| Fast: AMF + H.264, 20 Mbit/s, 4:2:0 (Godrays 0.2.0) | 22.1 dB | 403 | 7.1 ms |
+| AMF + H.264, 80 Mbit/s, 4:2:0 | 22.1 dB | 403 | 7.5 ms |
+| AMF + HEVC, 80 or 150 Mbit/s, "4:4:4" requested | 21.4 dB | 466 | 7.4 ms |
+| **Sharp: x264 + H.264, 20 Mbit/s, 4:4:4** | **31.3 dB** | **48** | 16.1 ms |
+
+Two findings. More bitrate changes nothing: at 1080p the encoders already keep luma detail, and the loss is colour resolution. That loss is almost all on coloured text, 20 to 100 times worse than any other part of the card. Sharp removes it: **8.3 times less error**, for 9 ms more delay on this PC, because the CPU encodes. On an NVIDIA or recent Intel GPU, Sharp keeps the hardware encoder; that case has not been measured yet.
 
 Measured on a Radeon RX 5700 XT, desktop at 1920 × 1080 and 165 Hz: AMF + H.264 at 7.0–7.8 ms pipeline (encode 3.7–4.2, network 0.4, decode 0.2, render 2.8) and 24 ms on screen; software x264 at 31.8 ms. With a game stand-in holding the GPU at full load, encode rises to about 30 ms even with the priority boost; [ROADMAP.md](ROADMAP.md) has the numbers and what comes next. Results are kept in `latency-results.json`. [ROADMAP.md](ROADMAP.md) explains the targets.
 
@@ -195,7 +224,7 @@ Windows Firewall asks the first time Godrays listens; allow it on private networ
 - **Start streams fullscreen** presses Ctrl+Alt+F for you once video is playing, because kyclient has no fullscreen option. Windows only.
 - The gamepad quit combo reads XInput controllers. Pads that Windows does not expose through XInput (for example a DualSense without Steam Input) need the keyboard shortcut or the Leave button.
 - Closing Godrays ends the stream and the hosting it started.
-- Developed and tested on Windows. The joining side builds around the same `kyclient` flags on Linux and macOS, but that is untested.
+- Godrays builds and passes its tests on Windows, macOS and Linux, but streaming has only been tried on Windows. Automatic Kyber setup, the display switch while hosting, the beacon and sharpness tests, fullscreen and the gamepad quit combo are Windows-only for now.
 
 ## Tests
 
